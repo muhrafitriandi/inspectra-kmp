@@ -8,8 +8,11 @@ final class FloatingButtonTests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
     override func tearDown() { XCUIDevice.shared.orientation = .portrait }
 
-    private func launch(_ host: String) {
-        app.launchArguments = host == "swiftui" ? ["-swiftui"] : []
+    /// The button remembers its place between runs; these arguments stand in for what it has stored.
+    private let atTheRight = ["-inspectra.button.onRight", "YES", "-inspectra.button.fraction", "0.7"]
+
+    private func launch(_ host: String, extra: [String] = []) {
+        app.launchArguments = atTheRight + (host == "swiftui" ? ["-swiftui"] : []) + extra
         app.launch()
         XCTAssertTrue(app.staticTexts["Taps: 0"].waitForExistence(timeout: 60), "host is up")
         let up = bubble.waitForExistence(timeout: 20)
@@ -60,6 +63,10 @@ final class FloatingButtonTests: XCTestCase {
         XCTAssertLessThan(bubble.frame.minX, screen.width * 0.05, "\(bubble.frame)")
         XCTAssertEqual(bubble.frame.midY, screen.height * 0.5, accuracy: 40)
         openAndClosePanel()
+        app.launchArguments = []
+        app.launch()
+        XCTAssertTrue(bubble.waitForExistence(timeout: 20))
+        XCTAssertLessThan(bubble.frame.minX, screen.width * 0.05, "still there in the next run: \(bubble.frame)")
     }
 
     func testRotation() {
@@ -100,12 +107,36 @@ final class FloatingButtonTests: XCTestCase {
         }
     }
 
-    /// XCUITest closes a native alert by itself before it taps anything else, so this test says that it has dealt with it.
+    /// XCUITest closes a native alert by itself before it taps anything else in the app. Taps through the home screen's app are
+    /// the same touches, without that help.
+    private func touch(_ element: XCUIElement) {
+        let center = CGVector(dx: element.frame.midX, dy: element.frame.midY)
+        XCUIApplication(bundleIdentifier: "com.apple.springboard").coordinate(withNormalizedOffset: .zero).withOffset(center).tap()
+    }
+
     func testAboveNativeAlert() {
-        addUIInterruptionMonitor(withDescription: "keep the alert") { _ in true }
-        aboveDialog("swiftui")
+        launch("swiftui")
+        app.buttons["Show dialog"].tap()
+        XCTAssertTrue(app.staticTexts["Sample dialog"].waitForExistence(timeout: 10))
+        touch(bubble)
+        XCTAssertTrue(panel.waitForExistence(timeout: 20), "panel opens")
+        shoot("ios-panel-over-alert")
+        touch(app.buttons["Close"])
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 10), "panel closes")
+        XCTAssertTrue(app.staticTexts["Sample dialog"].waitForExistence(timeout: 10), "the alert is still there")
         app.buttons["Close dialog"].tap()
         XCTAssertTrue(app.staticTexts["Sample dialog"].waitForNonExistence(timeout: 5), "and still works")
+    }
+
+    /// The same, opened by the app: also the test of Inspectra.open.
+    func testOpenedByTheAppOverAnAlert() {
+        launch("swiftui", extra: ["-open-later"])
+        app.buttons["Show dialog"].tap()
+        XCTAssertTrue(app.staticTexts["Sample dialog"].waitForExistence(timeout: 6))
+        XCTAssertTrue(panel.waitForExistence(timeout: 20), "panel opens")
+        app.buttons["Close"].tap()
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 10), "panel closes")
+        print("RESULT alert after the panel: \(app.staticTexts["Sample dialog"].waitForExistence(timeout: 5))")
     }
 
     func testPanelShowsATool() {
@@ -123,7 +154,7 @@ final class FloatingButtonTests: XCTestCase {
     }
 
     func testClosedPanelsAreReleased() {
-        app.launchArguments = ["-diagnostics"]
+        app.launchArguments = atTheRight + ["-diagnostics"]
         app.launch()
         waitForStatus("1 scenes, 1 windows, 1 controllers", timeout: 20)
         for _ in 1...3 { openAndClosePanel() }
@@ -138,7 +169,7 @@ final class FloatingButtonTests: XCTestCase {
     /// iPad: a second window gets a button and a panel of its own, and leaves nothing behind when it is closed.
     func testSeveralWindows() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "iPad only")
-        app.launchArguments = ["-diagnostics"]
+        app.launchArguments = atTheRight + ["-diagnostics"]
         app.launch()
         waitForStatus("1 scenes, 1 windows, 1 controllers", timeout: 20)
         app.buttons["New window"].firstMatch.tap()

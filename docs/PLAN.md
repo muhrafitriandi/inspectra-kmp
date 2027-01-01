@@ -1,6 +1,6 @@
 # Inspectra: feasibility, architecture and roadmap
 
-Status: proposal, 1 January 2027. **Phase 0 is done: all four proofs are a yes.** The code is in `spikes/`, the results and limits in [`docs/adr/`](adr/README.md). Where they differ from this plan, the records win.
+Status: proposal, 1 January 2027. **Phase 0 is done: all four proofs are a yes.** The results and limits in [`docs/adr/`](adr/README.md). Where they differ from this plan, the records win.
 
 How sure each claim is:
 - **[tested]**: run in a throwaway spike. Ktor 3.6.2 on the JVM and the iOS simulator; the buttons on an Android emulator and the iOS simulator.

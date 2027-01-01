@@ -62,7 +62,9 @@ jobs:
           profile: pixel_7_pro
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # The emulator's own launcher sometimes hangs on a slow machine, and its error dialog would cover the app.
           script: |
+            adb shell settings put global hide_error_dialogs 1
             adb install -r -t debug/android-debug.apk && adb install -r -t androidTest/debug/android-debug-androidTest.apk
             adb shell am instrument -w io.github.muhrafitriandi.sample.test/androidx.test.runner.AndroidJUnitRunner | tee android.log
             mkdir -p shots && adb pull /sdcard/Android/data/io.github.muhrafitriandi.sample/files shots/ || true
