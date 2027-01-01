@@ -10,7 +10,9 @@ concurrency: { group: "phase0-${{ github.ref }}", cancel-in-progress: true }
 defaults: { run: { working-directory: spikes, shell: bash } }
 
 jobs:
+  # A commit with [ios button only] in its message runs just the proof being worked on: macOS minutes are dear.
   android:
+    if: ${{ !contains(github.event.head_commit.message, '[ios button only]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -67,11 +69,10 @@ jobs:
       - name: Maven Central mirror and patient downloads
         run: ../.github/ci-gradle.sh
       - name: Engine proofs on Darwin
-        id: engine
+        if: ${{ !contains(github.event.head_commit.message, '[ios button only]') }}
         run: ./gradlew :toolkit:iosSimulatorArm64Test
       - name: The store framework holds no Inspectra, the internal one does
-        id: store
-        if: always()
+        if: ${{ !contains(github.event.head_commit.message, '[ios button only]') }}
         run: |
           fw=host-ios/build/bin/iosSimulatorArm64/releaseFramework
           ./gradlew :host-ios:linkReleaseFrameworkIosSimulatorArm64
@@ -87,7 +88,16 @@ jobs:
           xcrun simctl list devices | grep "$udid"; xcodebuild -version
           xcrun simctl bootstatus "$udid" -b >/dev/null
           set -o pipefail
-          xcodebuild test -project Host.xcodeproj -scheme Host -destination "id=$udid" -resultBundlePath ../ios.xcresult -parallel-testing-enabled NO 2>&1 | tee ../ios.log | grep -E "Test Case|error:|\*\*|InspectraSpike" 
+          xcodebuild build-for-testing -project Host.xcodeproj -scheme Host -destination "id=$udid" -derivedDataPath dd > ../ios-build.log 2>&1 || { grep -E "error|e: |went wrong" ../ios-build.log; exit 1; }
+          hostapp=dd/Build/Products/Internal-iphonesimulator/Host.app
+          python3 ../contains-inspectra.py present "$hostapp"
+          # What the app itself says, for both hosts.
+          xcrun simctl install "$udid" "$hostapp"
+          for args in "" -swiftui; do
+            echo "--- host console: $args"
+            (xcrun simctl launch --console --terminate-running-process "$udid" dev.host.Host $args 2>&1 & p=$!; sleep 15; kill $p) | cut -c1-400 | head -40 || true
+          done
+          xcodebuild test-without-building -project Host.xcodeproj -scheme Host -destination "id=$udid" -derivedDataPath dd -resultBundlePath ../ios.xcresult -parallel-testing-enabled NO 2>&1 | tee ../ios.log | grep -E "Test Case|error:|\*\*|InspectraSpike|TREE"
       - name: Screenshots
         if: always()
         run: xcrun xcresulttool export attachments --path ios.xcresult --output-path shots || true

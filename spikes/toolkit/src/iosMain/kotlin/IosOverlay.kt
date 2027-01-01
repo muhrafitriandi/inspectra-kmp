@@ -11,6 +11,7 @@ import kotlinx.cinterop.useContents
 import platform.CoreGraphics.CGPointMake
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGSize
+import platform.Foundation.NSLog
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSSelectorFromString
@@ -22,6 +23,7 @@ object IosOverlay {
 
     fun install(environment: String) {
         NSNotificationCenter.defaultCenter.addObserverForName(UISceneDidActivateNotification, null, NSOperationQueue.mainQueue) { note ->
+            log("scene active: ${note?.`object`}")
             (note?.`object` as? UIWindowScene)?.let { attach(it, environment) }
         }
         NSNotificationCenter.defaultCenter.addObserverForName(UISceneDidDisconnectNotification, null, NSOperationQueue.mainQueue) { note ->
@@ -35,6 +37,8 @@ object IosOverlay {
 }
 
 private const val SIZE = 56.0
+
+private fun log(message: String) = NSLog("InspectraSpike: ${message.replace("%", "%%")}")
 
 private class SceneOverlay(private val scene: UIWindowScene, environment: String) {
     private var position = BubblePosition()
@@ -58,6 +62,7 @@ private class SceneOverlay(private val scene: UIWindowScene, environment: String
     fun place(): Unit = inArea { left, top, right, bottom ->
         val size = SIZE.toFloat()
         bubble.setFrame(CGRectMake(position.x(left, right, size).toDouble(), position.y(top, bottom, size).toDouble(), SIZE, SIZE))
+        log("placed ${bubble.frame.useContents { "${origin.x},${origin.y} ${this.size.width}" }} hidden=${bubble.isHidden()} in $left,$top,$right,$bottom")
     }
 
     private fun drag(pan: UIPanGestureRecognizer) {
@@ -76,7 +81,10 @@ private class SceneOverlay(private val scene: UIWindowScene, environment: String
         bubble.setHidden(true)
         panel = UIWindow(windowScene = scene).apply {
             windowLevel = UIWindowLevelAlert + 1
-            rootViewController = ComposeUIViewController { Panel(onClose = ::close) }
+            rootViewController = ComposeUIViewController(
+                // A SwiftUI host has no reason to set CADisableMinimumFrameDurationOnPhone; Compose would crash it.
+                configure = { enforceStrictPlistSanityCheck = false },
+            ) { Panel(onClose = { close() }) }
             makeKeyAndVisible()
         }
     }
@@ -130,7 +138,7 @@ private class BubbleController(
 
     override fun viewWillTransitionToSize(size: CValue<CGSize>, withTransitionCoordinator: UIViewControllerTransitionCoordinatorProtocol) {
         super.viewWillTransitionToSize(size, withTransitionCoordinator)
-        println("InspectraSpike: viewWillTransitionToSize")
+        log("viewWillTransitionToSize")
         withTransitionCoordinator.animateAlongsideTransition(null) { onResize() }
     }
 }

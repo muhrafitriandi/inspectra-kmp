@@ -12,7 +12,9 @@ final class OverlayTests: XCTestCase {
         app.launchArguments = host == "swiftui" ? ["-swiftui"] : []
         app.launch()
         XCTAssertTrue(app.staticTexts["Taps: 0"].waitForExistence(timeout: 60), "host is up")
-        XCTAssertTrue(bubble.waitForExistence(timeout: 20), "button is up")
+        let up = bubble.waitForExistence(timeout: 20)
+        if !up { app.debugDescription.split(separator: "\n").forEach { print("TREE \($0)") } }
+        XCTAssertTrue(up, "button is up")
     }
 
     private func shoot(_ name: String) {
