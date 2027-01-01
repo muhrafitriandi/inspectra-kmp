@@ -27,7 +27,6 @@ internal class FloatingButton(
     private val sizePx = dp(56f)
     private val slop = ViewConfiguration.get(activity).scaledTouchSlop
     private val relayout = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> place() }
-    private val fade = Runnable { animate().alpha(IDLE_ALPHA) }
     private var downX = 0f
     private var downY = 0f
     private var startX = 0f
@@ -61,12 +60,10 @@ internal class FloatingButton(
         super.onAttachedToWindow()
         (parent as View).addOnLayoutChangeListener(relayout)
         post(::place)
-        postDelayed(fade, IDLE_MILLIS)
     }
 
     override fun onDetachedFromWindow() {
         (parent as? View)?.removeOnLayoutChangeListener(relayout)
-        removeCallbacks(fade)
         super.onDetachedFromWindow()
     }
 
@@ -98,9 +95,6 @@ internal class FloatingButton(
                 downY = event.rawY
                 startX = x
                 startY = y
-                removeCallbacks(fade)
-                animate().cancel()
-                alpha = 1f
             }
 
             MotionEvent.ACTION_MOVE -> {
@@ -129,14 +123,11 @@ internal class FloatingButton(
     private fun endTouch() {
         dragging = false
         place()
-        postDelayed(fade, IDLE_MILLIS)
     }
 
     private fun dp(value: Float): Int = (value * resources.displayMetrics.density).toInt()
 
     companion object {
         const val TAG = "io.github.muhrafitriandi.inspectra.button"
-        private const val IDLE_ALPHA = 0.6f
-        private const val IDLE_MILLIS = 3_000L
     }
 }

@@ -1,9 +1,9 @@
 import XCTest
 
-final class OverlayTests: XCTestCase {
+final class FloatingButtonTests: XCTestCase {
     private let app = XCUIApplication()
     private var bubble: XCUIElement { app.descendants(matching: .any)["Inspectra UAT"] }
-    private var panel: XCUIElement { app.staticTexts["Inspectra panel"] }
+    private var panel: XCUIElement { app.staticTexts["About this app"] }
 
     override func setUp() { continueAfterFailure = false }
     override func tearDown() { XCUIDevice.shared.orientation = .portrait }
@@ -28,20 +28,20 @@ final class OverlayTests: XCTestCase {
         // A real touch at the button's place. tap() asks accessibility first: testAccessibility covers that.
         bubble.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(panel.waitForExistence(timeout: 20), "panel opens")
-        app.buttons["Close panel"].tap()
+        app.buttons["Close"].tap()
         XCTAssertTrue(bubble.waitForExistence(timeout: 20), "button is back")
         XCTAssertFalse(panel.exists, "panel is gone")
     }
 
     private func hostKeepsWorking(_ host: String) {
         launch(host)
-        app.buttons["Tap host"].tap()
+        app.buttons["Tap sample"].tap()
         XCTAssertTrue(app.staticTexts["Taps: 1"].waitForExistence(timeout: 10))
         shoot("ios-\(host)")
         openAndClosePanel()
         XCTAssertTrue(app.staticTexts["Taps: 1"].exists, "host state kept")
         // The host's window must be the key window again, or typing goes nowhere.
-        app.textFields.firstMatch.exists ? app.textFields.firstMatch.tap() : app.descendants(matching: .any)["host.field"].tap()
+        app.textFields.firstMatch.exists ? app.textFields.firstMatch.tap() : app.descendants(matching: .any)["sample.field"].tap()
         app.typeText("abc")
         XCTAssertTrue(app.staticTexts["Typed: abc"].waitForExistence(timeout: 10), "typing works")
         shoot("ios-keyboard-\(host)")
@@ -72,7 +72,7 @@ final class OverlayTests: XCTestCase {
         XCTAssertEqual(bubble.frame.width, 56, accuracy: 1, "size kept: \(bubble.frame)")
         XCTAssertTrue(screen.contains(bubble.frame), "\(bubble.frame) in \(screen)")
         XCTAssertGreaterThan(bubble.frame.maxX, screen.width * 0.85, "at the edge: \(bubble.frame) in \(screen)")
-        app.buttons["Tap host"].tap()
+        app.buttons["Tap sample"].tap()
         XCTAssertTrue(app.staticTexts["Taps: 1"].waitForExistence(timeout: 10), "host works in landscape")
         openAndClosePanel()
     }
@@ -80,10 +80,10 @@ final class OverlayTests: XCTestCase {
     private func aboveDialog(_ host: String) {
         launch(host)
         app.buttons["Show dialog"].tap()
-        XCTAssertTrue(app.staticTexts["Host dialog"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Sample dialog"].waitForExistence(timeout: 10))
         shoot("ios-dialog-\(host)")
         openAndClosePanel()
-        let still = app.staticTexts["Host dialog"].waitForExistence(timeout: 10)
+        let still = app.staticTexts["Sample dialog"].waitForExistence(timeout: 10)
         if !still { app.debugDescription.split(separator: "\n").forEach { print("TREE \($0)") } }
         XCTAssertTrue(still, "dialog still there")
     }
@@ -100,22 +100,60 @@ final class OverlayTests: XCTestCase {
         }
     }
 
-    /// The app opens and closes the panel itself (12 s and 15 s after its start): XCUITest closes a native alert before it
-    /// taps anything outside it ("Default interruption handler attempting to dismiss alert").
-    func testNativeAlertSurvivesThePanel() {
-        app.launchArguments = ["-swiftui", "-auto"]
-        app.launch()
-        app.buttons["Show dialog"].tap()
-        let dialog = app.staticTexts["Host dialog"]
-        XCTAssertTrue(dialog.waitForExistence(timeout: 6))
-        XCTAssertTrue(panel.waitForExistence(timeout: 15), "opened by itself")
-        shoot("ios-panel-over-alert")
-        XCTAssertTrue(panel.waitForNonExistence(timeout: 10), "closed by itself")
-        sleep(2)
-        shoot("ios-alert-after-panel")
-        XCTAssertTrue(dialog.exists, "the alert is still there")
+    /// XCUITest closes a native alert by itself before it taps anything else, so this test says that it has dealt with it.
+    func testAboveNativeAlert() {
+        addUIInterruptionMonitor(withDescription: "keep the alert") { _ in true }
+        aboveDialog("swiftui")
         app.buttons["Close dialog"].tap()
-        XCTAssertTrue(dialog.waitForNonExistence(timeout: 5), "and still works")
+        XCTAssertTrue(app.staticTexts["Sample dialog"].waitForNonExistence(timeout: 5), "and still works")
+    }
+
+    func testPanelShowsATool() {
+        launch("swiftui")
+        bubble.tap()
+        XCTAssertTrue(panel.waitForExistence(timeout: 20))
+        shoot("ios-panel")
+        panel.tap()
+        XCTAssertTrue(app.staticTexts["Bundle: io.github.muhrafitriandi.sample"].waitForExistence(timeout: 10))
+        app.buttons["Back"].tap()
+        XCTAssertTrue(panel.waitForExistence(timeout: 10))
+        app.buttons["Hide button until restart"].tap()
+        XCTAssertTrue(app.buttons["Tap sample"].waitForExistence(timeout: 10))
+        XCTAssertTrue(bubble.waitForNonExistence(timeout: 5), "hidden")
+    }
+
+    func testClosedPanelsAreReleased() {
+        app.launchArguments = ["-diagnostics"]
+        app.launch()
+        waitForStatus("1 scenes, 1 windows, 1 controllers", timeout: 20)
+        for _ in 1...3 { openAndClosePanel() }
+        waitForStatus("1 scenes, 1 windows, 1 controllers", timeout: 60)
+    }
+
+    private func waitForStatus(_ text: String, timeout: TimeInterval) {
+        let status = app.staticTexts.matching(identifier: "sample.status").matching(NSPredicate(format: "label == %@", text)).firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: timeout), "\(text), but: \(app.staticTexts["sample.status"].firstMatch.label)")
+    }
+
+    /// iPad: a second window gets a button and a panel of its own, and leaves nothing behind when it is closed.
+    func testSeveralWindows() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "iPad only")
+        app.launchArguments = ["-diagnostics"]
+        app.launch()
+        waitForStatus("1 scenes, 1 windows, 1 controllers", timeout: 20)
+        app.buttons["New window"].firstMatch.tap()
+        waitForStatus("2 scenes, 2 windows, 2 controllers", timeout: 20)
+        shoot("ipad-windows")
+        print("RESULT buttons on screen: \(app.descendants(matching: .any).matching(identifier: "Inspectra UAT").count)")
+        bubble.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(panel.waitForExistence(timeout: 20))
+        XCTAssertEqual(app.staticTexts.matching(identifier: "About this app").count, 1, "one panel")
+        shoot("ipad-panel")
+        app.buttons["Close"].firstMatch.tap()
+        app.buttons["Close other windows"].firstMatch.tap()
+        sleep(3)
+        app.activate()
+        waitForStatus("1 scenes, 1 windows, 1 controllers", timeout: 60)
     }
 
     func testBackgroundAndReturn() {

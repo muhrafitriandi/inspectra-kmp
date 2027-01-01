@@ -70,3 +70,44 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: "android-${{ matrix.api }}", path: "shots\nandroid.log", retention-days: 14, if-no-files-found: ignore }
+
+  ios:
+    if: ${{ github.event_name != 'push' || contains(github.event.head_commit.message, '[ios]') }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: zulu, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v6
+        with: { cache-provider: basic }
+      - uses: actions/cache@v6
+        with: { path: ~/.konan, key: "konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}" }
+      - run: .github/ci-gradle.sh
+      - name: Shared tests on the simulator
+        run: ./gradlew iosSimulatorArm64Test
+      - name: The internal app holds Inspectra
+        working-directory: sample/ios-app
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install -q xcodegen
+          xcodegen generate
+          xcodebuild build-for-testing -project Sample.xcodeproj -scheme Sample -destination "generic/platform=iOS Simulator" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { grep -E "error|e: |went wrong" build.log; exit 1; }
+          python3 ../../scripts/store-check.py present dd/Build/Products/Internal-iphonesimulator/Sample.app
+      - name: Button and panel on an iPhone and an iPad
+        working-directory: sample/ios-app
+        run: |
+          udid() { xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if x['name'].startswith('$1')))"; }
+          failed=0
+          run() { xcrun simctl bootstatus "$1" -b >/dev/null; xcodebuild test-without-building -project Sample.xcodeproj -scheme Sample -destination "id=$1" -derivedDataPath dd -resultBundlePath "$2.xcresult" -parallel-testing-enabled NO "${@:3}" > "$2.log" 2>&1 || failed=1; grep -E "Test Case|error:|\*\*|RESULT|nterrupt" "$2.log"; xcrun xcresulttool export attachments --path "$2.xcresult" --output-path "shots/$2" || true; }
+          run "$(udid iPhone)" iphone
+          run "$(udid iPad)" ipad -only-testing SampleUITests/FloatingButtonTests/testSeveralWindows -only-testing SampleUITests/FloatingButtonTests/testSwiftUIHostKeepsWorking -only-testing SampleUITests/FloatingButtonTests/testRotation
+          exit $failed
+      - name: The app that Xcode builds for the store holds no Inspectra
+        if: ${{ !cancelled() }}
+        working-directory: sample/ios-app
+        run: |
+          xcodebuild build -project Sample.xcodeproj -scheme Sample -configuration Store -destination "generic/platform=iOS Simulator" -derivedDataPath store CODE_SIGNING_ALLOWED=NO > store.log 2>&1 || { grep -E "error|e: |went wrong" store.log; exit 1; }
+          python3 ../../scripts/store-check.py absent store/Build/Products/Store-iphonesimulator/Sample.app
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: ios, path: "sample/ios-app/shots\nsample/ios-app/*.log", retention-days: 14, if-no-files-found: ignore }

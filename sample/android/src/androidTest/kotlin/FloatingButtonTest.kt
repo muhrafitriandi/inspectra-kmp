@@ -24,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.lang.ref.WeakReference
+import java.util.regex.Pattern
 
 @RunWith(AndroidJUnit4::class)
 class FloatingButtonTest {
@@ -35,7 +36,8 @@ class FloatingButtonTest {
     private fun find(selector: BySelector): UiObject2 {
         device.wait(Until.findObject(selector), 10_000)?.let { return it }
         screenshot("failed-${System.currentTimeMillis()}")
-        throw AssertionError("Not on screen: $selector")
+        val visible = device.findObjects(By.pkg(Pattern.compile(".*"))).mapNotNull { view -> runCatching { view.text ?: view.contentDescription }.getOrNull() }
+        throw AssertionError("Not on screen: $selector. But in ${device.currentPackageName}: ${visible.distinct()}")
     }
 
     private inline fun <reified A : Activity> on(block: (ActivityScenario<A>) -> Unit) = ActivityScenario.launch(A::class.java).use(block)
