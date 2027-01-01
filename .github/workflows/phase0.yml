@@ -98,8 +98,14 @@ jobs:
             echo "--- host console: $args"
             (xcrun simctl launch --console --terminate-running-process "$udid" dev.host.Host $args 2>&1 & p=$!; sleep 15; kill $p) | cut -c1-400 | head -40 || true
           done
-          only=(); if [[ "${{ contains(github.event.head_commit.message, '[experiment]') }}" = true ]]; then only=(-only-testing HostUITests/OverlayTests/testAccessibilityExperiment); fi
-          xcodebuild test-without-building ${only[@]+"${only[@]}"} -project Host.xcodeproj -scheme Host -destination "id=$udid" -derivedDataPath dd -resultBundlePath ../ios.xcresult -parallel-testing-enabled NO 2>&1 | tee ../ios.log | grep -E "Test Case|error:|\*\*|InspectraSpike|TREE|nterrupt"
+          xcodebuild test-without-building -project Host.xcodeproj -scheme Host -destination "id=$udid" -derivedDataPath dd -resultBundlePath ../ios.xcresult -parallel-testing-enabled NO 2>&1 | tee ../ios.log | grep -E "Test Case|error:|\*\*|InspectraSpike|TREE|nterrupt"
+      - name: The app that Xcode builds for the store holds no Inspectra
+        if: ${{ always() && !contains(github.event.head_commit.message, '[ios button only]') }}
+        run: |
+          cd ios-app
+          xcodebuild build -project Host.xcodeproj -scheme Host -configuration Store -destination "generic/platform=iOS Simulator" -derivedDataPath store > ../ios-store.log 2>&1 || { grep -E "error|e: |went wrong" ../ios-store.log; exit 1; }
+          grep "InspectraSpike: INSPECTRA" ../ios-store.log
+          python3 ../contains-inspectra.py absent store/Build/Products/Store-iphonesimulator/Host.app
       - name: What the app logged during the tests
         if: always()
         run: xcrun simctl spawn booted log show --last 15m --style compact --predicate 'eventMessage BEGINSWITH "InspectraSpike"' | grep -vE "placed|scene active" | cut -c1-900 | tail -60

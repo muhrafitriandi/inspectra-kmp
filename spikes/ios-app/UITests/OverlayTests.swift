@@ -89,7 +89,6 @@ final class OverlayTests: XCTestCase {
     }
 
     func testAboveComposeDialog() { aboveDialog("compose") }
-    func testAboveNativeAlert() { aboveDialog("swiftui") }
 
     /// What VoiceOver and Switch Control rely on: the button can be found and pressed through accessibility.
     func testAccessibility() {
@@ -101,9 +100,10 @@ final class OverlayTests: XCTestCase {
         }
     }
 
-    /// The app opens and closes the panel itself (12 s and 15 s after its start), so that no tap of XCUITest is involved.
-    func testAlertExperiment() {
-        app.launchArguments = ["-swiftui", "-variant=auto"]
+    /// The app opens and closes the panel itself (12 s and 15 s after its start): XCUITest closes a native alert before it
+    /// taps anything outside it ("Default interruption handler attempting to dismiss alert").
+    func testNativeAlertSurvivesThePanel() {
+        app.launchArguments = ["-swiftui", "-auto"]
         app.launch()
         app.buttons["Show dialog"].tap()
         let dialog = app.staticTexts["Host dialog"]
@@ -116,18 +116,6 @@ final class OverlayTests: XCTestCase {
         XCTAssertTrue(dialog.exists, "the alert is still there")
         app.buttons["Close dialog"].tap()
         XCTAssertTrue(dialog.waitForNonExistence(timeout: 5), "and still works")
-    }
-
-    func testAccessibilityExperiment() {
-        for variant in ["bare", "bare+pan", "bare+corner", "bare+window", "bare+color", "bare+small", "bare+corner+window+color+small", "bare+pan+corner+window+color", "bare"] {
-            for host in ["swiftui"] {
-                app.launchArguments = ["-variant=\(variant)"] + (host == "swiftui" ? ["-swiftui"] : [])
-                app.launch()
-                _ = bubble.waitForExistence(timeout: 20)
-                sleep(1)
-                print("InspectraSpike: RESULT variant=\(variant) host=\(host) hittable=\(bubble.isHittable)")
-            }
-        }
     }
 
     func testBackgroundAndReturn() {

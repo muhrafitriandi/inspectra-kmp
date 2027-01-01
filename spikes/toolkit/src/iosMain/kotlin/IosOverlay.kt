@@ -48,11 +48,8 @@ object IosOverlay {
 
 private const val SIZE = 56.0
 
-/** Spike only: which accessibility experiment runs, from the launch arguments. */
-private val variant = (NSProcessInfo.processInfo.arguments.lastOrNull { "$it".startsWith("-variant=") } as? String)?.substringAfter("=") ?: "plain"
-
-/** "bare" is the button that worked; "bare+x" adds back one thing, and anything else has them all. */
-private fun on(feature: String) = !variant.startsWith("bare") || variant.contains("+$feature")
+/** Spike only: with `-auto` the app opens and closes the panel itself, for a test without any tap. */
+private val auto = "-auto" in NSProcessInfo.processInfo.arguments
 
 private fun log(message: String) = NSLog("InspectraSpike: ${message.replace("%", "%%")}")
 
@@ -61,16 +58,15 @@ private class SceneOverlay(private val scene: UIWindowScene, environment: String
     private var panel: UIWindow? = null
     private var grab = 0.0 to 0.0
     private var hostWindow: UIWindow? = null
-    private val bubble: UIWindow = (if (on("window")) BubbleWindow(scene) else UIWindow(windowScene = scene)).apply {
+    private val bubble: UIWindow = BubbleWindow(scene).apply {
         windowLevel = UIWindowLevelAlert + 1
         rootViewController = BubbleController(environment, onTap = { open() }, onDrag = { drag(it) }, onResize = { place() })
     }
 
-    /** Small before it is shown: a window that starts at the scene's full size keeps that size for accessibility. */
     init {
-        if (on("small")) place()
+        place()
         bubble.setHidden(false)
-        if (variant == "auto") {
+        if (auto) {
             after(12.0) { open() }
             after(15.0) { close() }
             after(16.0) { log("auto done: presented=${topmost()}") }
@@ -128,9 +124,9 @@ private class SceneOverlay(private val scene: UIWindowScene, environment: String
                 // A SwiftUI host has no reason to set CADisableMinimumFrameDurationOnPhone; Compose would crash it.
                 configure = { enforceStrictPlistSanityCheck = false },
             ) { Panel(onClose = { close() }) }
-            if (variant == "nokey") setHidden(false) else makeKeyAndVisible()
+            makeKeyAndVisible()
         }
-        log("open: variant=$variant presented=${presented()}")
+        log("open: presented=${presented()}")
     }
 
     private fun close() {
@@ -154,7 +150,7 @@ private class SceneOverlay(private val scene: UIWindowScene, environment: String
 
 /** Pressing the button must not take the keyboard focus from the host's window. */
 private class BubbleWindow(scene: UIWindowScene) : UIWindow(windowScene = scene) {
-    override fun canBecomeKeyWindow() = variant.contains("keyable")
+    override fun canBecomeKeyWindow() = false
 }
 
 private class BubbleController(
@@ -165,34 +161,24 @@ private class BubbleController(
 ) : UIViewController(nibName = null, bundle = null) {
     override fun viewDidLoad() {
         super.viewDidLoad()
-        // A real control: a label with a button's traits can't be pressed through accessibility (VoiceOver, UI tests).
+        // The circle is a view of its own. With this corner radius on the button itself, iOS accessibility doesn't find the
+        // button any more (isHittable is false), and VoiceOver's touch exploration uses the same lookup.
+        val circle = UIView(frame = CGRectMake(0.0, 0.0, SIZE, SIZE))
+        circle.backgroundColor = UIColor.orangeColor
+        circle.layer.cornerRadius = SIZE / 2
+        circle.userInteractionEnabled = false
         val button = UIButton.buttonWithType(UIButtonTypeCustom)
         button.setFrame(CGRectMake(0.0, 0.0, SIZE, SIZE))
         button.setTitle(environment, UIControlStateNormal)
-        if (on("color")) button.setTitleColor(UIColor.blackColor, UIControlStateNormal)
-        button.backgroundColor = UIColor.orangeColor
-        if (on("corner")) button.layer.cornerRadius = SIZE / 2
+        button.setTitleColor(UIColor.blackColor, UIControlStateNormal)
         button.accessibilityLabel = "Inspectra $environment"
         button.addTarget(this, NSSelectorFromString("tapped"), UIControlEventTouchUpInside)
-        if (variant.contains("events")) {
-            button.addTarget(this, NSSelectorFromString("down:event:"), UIControlEventTouchDown)
-            button.addTarget(this, NSSelectorFromString("moved:event:"), UIControlEventTouchDragInside or UIControlEventTouchDragOutside)
-            button.addTarget(this, NSSelectorFromString("released:event:"), UIControlEventTouchUpInside or UIControlEventTouchUpOutside or UIControlEventTouchCancel)
-        } else if (on("pan")) {
-            button.addGestureRecognizer(UIPanGestureRecognizer(this, NSSelectorFromString("panned:")))
-        }
+        button.addGestureRecognizer(UIPanGestureRecognizer(this, NSSelectorFromString("panned:")))
+        view.addSubview(circle)
         view.addSubview(button)
     }
 
-    private var wasDragged = false
-
-    @ObjCAction fun tapped() { if (!wasDragged) onTap() }
-
-    @ObjCAction fun down(sender: UIButton, event: UIEvent) { wasDragged = false }
-
-    @ObjCAction fun moved(sender: UIButton, event: UIEvent) { wasDragged = true }
-
-    @ObjCAction fun released(sender: UIButton, event: UIEvent) { log("released dragged=$wasDragged") }
+    @ObjCAction fun tapped() = onTap()
 
     @ObjCAction fun panned(pan: UIPanGestureRecognizer) = onDrag(pan)
 
