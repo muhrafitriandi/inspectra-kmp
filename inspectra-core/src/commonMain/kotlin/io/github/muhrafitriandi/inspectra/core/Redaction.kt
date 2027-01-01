@@ -49,7 +49,7 @@ public class Redaction private constructor(
         if (nesting(text) > MAX_NESTING) return null
         return try {
             // A bare value has no name to judge it by, and could be the token itself. The parser takes any single word for one.
-            Json.parseToJsonElement(text).takeIf { it !is JsonPrimitive }?.let { masked(it).toString() }
+            Json.parseToJsonElement(text).takeIf { it !is JsonPrimitive }?.let { masked(it, mutableMapOf()).toString() }
         } catch (_: SerializationException) {
             null
         }
@@ -83,15 +83,16 @@ public class Redaction private constructor(
     /** Free text, such as an error message, with every URL in it masked as [url] does. It can't recognise other secrets. */
     public fun urlsIn(text: String): String = if ("://" in text) URL.replace(text) { url(it.value) } else text
 
-    private fun masked(element: JsonElement): JsonElement = when (element) {
+    /** @param known the names judged so far: a list repeats the same few names for every item. */
+    private fun masked(element: JsonElement, known: MutableMap<String, Boolean>): JsonElement = when (element) {
         is JsonObject -> JsonObject(
             element.mapValues { (name, value) ->
                 // A null is worth seeing when debugging, and gives nothing away.
-                if (value != JsonNull && isSensitive(name)) JsonPrimitive(MASK) else masked(value)
+                if (value != JsonNull && known.getOrPut(name) { isSensitive(name) }) JsonPrimitive(MASK) else masked(value, known)
             },
         )
 
-        is JsonArray -> JsonArray(element.map(::masked))
+        is JsonArray -> JsonArray(element.map { masked(it, known) })
 
         // Links can be signed.
         is JsonPrimitive -> if (element.isString && "://" in element.content) JsonPrimitive(urlsIn(element.content)) else element

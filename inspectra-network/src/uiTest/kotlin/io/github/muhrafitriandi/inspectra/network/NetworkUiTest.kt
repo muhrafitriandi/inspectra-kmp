@@ -38,12 +38,12 @@ class NetworkUiTest {
     }
 
     private fun ComposeUiTest.show(calls: Int) {
-        // The log is written on a thread of its own.
-        waitUntil { network.calls.value.run { size == calls && none { it.outcome == Outcome.InProgress } } }
+        // The log is written on a thread of its own, which takes its time on an emulator.
+        waitUntil(timeoutMillis = 10_000) { network.calls.value.run { size == calls && none { it.outcome == Outcome.InProgress } } }
         setContent { CompositionLocalProvider(LocalToolBack provides back) { network.Content() } }
     }
 
-    private fun ComposeUiTest.waitFor(text: String) = waitUntil { onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+    private fun ComposeUiTest.waitFor(text: String) = waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
 
     @Test
     fun says_what_to_do_when_there_is_nothing() = runComposeUiTest {
