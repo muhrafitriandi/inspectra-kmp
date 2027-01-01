@@ -93,17 +93,31 @@ final class OverlayTests: XCTestCase {
 
     /// What VoiceOver and Switch Control rely on: the button can be found and pressed through accessibility.
     func testAccessibility() {
-        continueAfterFailure = true
-        for variant in ["plain", "inset", "button", "level", "notify"] {
-            for host in ["swiftui", "compose"] {
-                app.launchArguments = ["-variant=\(variant)"] + (host == "swiftui" ? ["-swiftui"] : [])
-                app.launch()
-                _ = bubble.waitForExistence(timeout: 20)
-                sleep(1)
-                print("InspectraSpike: RESULT variant=\(variant) host=\(host) hittable=\(bubble.isHittable) hostButton=\(app.buttons["Tap host"].isHittable) type=\(bubble.elementType.rawValue) frame=\(bubble.frame)")
-            }
+        for host in ["swiftui", "compose"] {
+            launch(host)
+            XCTAssertTrue(bubble.isHittable, "\(host): \(bubble.frame)")
+            bubble.tap()
+            XCTAssertTrue(panel.waitForExistence(timeout: 20))
         }
-        app.debugDescription.split(separator: "\n").forEach { print("TREE \($0)") }
+    }
+
+    /// When does a native alert disappear: never, when the panel opens, or when it closes?
+    func testAlertExperiment() {
+        for variant in ["plain", "nokey"] {
+            app.launchArguments = ["-swiftui", "-variant=\(variant)"]
+            app.launch()
+            XCTAssertTrue(bubble.waitForExistence(timeout: 20))
+            app.buttons["Show dialog"].tap()
+            let dialog = app.staticTexts["Host dialog"]
+            XCTAssertTrue(dialog.waitForExistence(timeout: 10))
+            bubble.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            let opened = panel.waitForExistence(timeout: 20)
+            sleep(1)
+            let whileOpen = dialog.exists
+            app.buttons["Close panel"].tap()
+            sleep(2)
+            print("InspectraSpike: RESULT alert variant=\(variant) opened=\(opened) whileOpen=\(whileOpen) after=\(dialog.exists)")
+        }
     }
 
     func testBackgroundAndReturn() {

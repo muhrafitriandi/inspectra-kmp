@@ -49,7 +49,6 @@ private const val SIZE = 56.0
 
 /** Spike only: which accessibility experiment runs, from the launch arguments. */
 private val variant = (NSProcessInfo.processInfo.arguments.lastOrNull { "$it".startsWith("-variant=") } as? String)?.substringAfter("=") ?: "plain"
-private val margin = if (variant == "inset") 8f else 0f
 
 private fun log(message: String) = NSLog("InspectraSpike: ${message.replace("%", "%%")}")
 
@@ -58,8 +57,8 @@ private class SceneOverlay(private val scene: UIWindowScene, environment: String
     private var panel: UIWindow? = null
     private var grab = 0.0 to 0.0
     private var hostWindow: UIWindow? = null
-    private val bubble: UIWindow = UIWindow(windowScene = scene).apply {
-        windowLevel = if (variant == "level") UIWindowLevelNormal + 1 else UIWindowLevelAlert + 1
+    private val bubble: UIWindow = BubbleWindow(scene).apply {
+        windowLevel = UIWindowLevelAlert + 1
         rootViewController = BubbleController(environment, onTap = { open() }, onDrag = { drag(it) }, onResize = { place() })
     }
 
@@ -75,7 +74,7 @@ private class SceneOverlay(private val scene: UIWindowScene, environment: String
         val (width, height) = scene.coordinateSpace.bounds.useContents { size.width to size.height }
         val keyboard = IosOverlay.keyboardTop ?: height
         return if (host == null) block(0f, 0f, width.toFloat(), minOf(height, keyboard).toFloat()) else host.safeAreaInsets.useContents {
-            block(left.toFloat() + margin, top.toFloat(), (width - right).toFloat() - margin, minOf(height - bottom, keyboard).toFloat())
+            block(left.toFloat(), top.toFloat(), (width - right).toFloat(), minOf(height - bottom, keyboard).toFloat())
         }
     }
 
@@ -97,7 +96,10 @@ private class SceneOverlay(private val scene: UIWindowScene, environment: String
         }
     }
 
+    private fun presented() = scene.windows.filterIsInstance<UIWindow>().map { it.rootViewController?.presentedViewController }
+
     private fun open() {
+        log("opening: key=${scene.keyWindow} presented=${presented()}")
         hostWindow = scene.keyWindow
         bubble.setHidden(true)
         panel = UIWindow(windowScene = scene).apply {
@@ -106,14 +108,16 @@ private class SceneOverlay(private val scene: UIWindowScene, environment: String
                 // A SwiftUI host has no reason to set CADisableMinimumFrameDurationOnPhone; Compose would crash it.
                 configure = { enforceStrictPlistSanityCheck = false },
             ) { Panel(onClose = { close() }) }
-            makeKeyAndVisible()
+            if (variant == "nokey") setHidden(false) else makeKeyAndVisible()
         }
+        log("open: variant=$variant host=$hostWindow key=${scene.keyWindow} presented=${presented()}")
     }
 
     private fun close() {
         panel?.setHidden(true)
         panel?.rootViewController = null
         panel = null
+        log("closing: key=${scene.keyWindow} presented=${presented()}")
         hostWindow?.makeKeyWindow()
         hostWindow = null
         bubble.setHidden(false)
@@ -128,6 +132,11 @@ private class SceneOverlay(private val scene: UIWindowScene, environment: String
     }
 }
 
+/** Pressing the button must not take the keyboard focus from the host's window. */
+private class BubbleWindow(scene: UIWindowScene) : UIWindow(windowScene = scene) {
+    override fun canBecomeKeyWindow() = false
+}
+
 private class BubbleController(
     private val environment: String,
     private val onTap: () -> Unit,
@@ -136,36 +145,17 @@ private class BubbleController(
 ) : UIViewController(nibName = null, bundle = null) {
     override fun viewDidLoad() {
         super.viewDidLoad()
-        val label = UILabel(frame = CGRectMake(0.0, 0.0, SIZE, SIZE))
-        label.text = environment
-        label.textAlignment = NSTextAlignmentCenter
-        label.textColor = UIColor.blackColor
-        label.backgroundColor = UIColor.orangeColor
-        label.layer.cornerRadius = SIZE / 2
-        label.clipsToBounds = true
-        label.userInteractionEnabled = true
-        label.isAccessibilityElement = true
-        label.accessibilityLabel = "Inspectra $environment"
-        label.accessibilityTraits = UIAccessibilityTraitButton
-        label.addGestureRecognizer(UITapGestureRecognizer(this, NSSelectorFromString("tapped")))
-        label.addGestureRecognizer(UIPanGestureRecognizer(this, NSSelectorFromString("panned:")))
-        if (variant == "button") {
-            val button = UIButton.buttonWithType(UIButtonTypeCustom)
-            button.setFrame(CGRectMake(0.0, 0.0, SIZE, SIZE))
-            button.setTitle(environment, UIControlStateNormal)
-            button.backgroundColor = UIColor.orangeColor
-            button.accessibilityLabel = "Inspectra $environment"
-            button.addTarget(this, NSSelectorFromString("tapped"), UIControlEventTouchUpInside)
-            view.addSubview(button)
-        } else {
-            view.addSubview(label)
-        }
-    }
-
-    override fun viewDidAppear(animated: Boolean) {
-        super.viewDidAppear(animated)
-        log("variant=$variant root=${view.frame.useContents { "${origin.x},${origin.y} ${size.width}x${size.height}" }}")
-        if (variant == "notify") UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, null)
+        // A real control: a label with a button's traits can't be pressed through accessibility (VoiceOver, UI tests).
+        val button = UIButton.buttonWithType(UIButtonTypeCustom)
+        button.setFrame(CGRectMake(0.0, 0.0, SIZE, SIZE))
+        button.setTitle(environment, UIControlStateNormal)
+        button.setTitleColor(UIColor.blackColor, UIControlStateNormal)
+        button.backgroundColor = UIColor.orangeColor
+        button.layer.cornerRadius = SIZE / 2
+        button.accessibilityLabel = "Inspectra $environment"
+        button.addTarget(this, NSSelectorFromString("tapped"), UIControlEventTouchUpInside)
+        button.addGestureRecognizer(UIPanGestureRecognizer(this, NSSelectorFromString("panned:")))
+        view.addSubview(button)
     }
 
     @ObjCAction fun tapped() = onTap()
