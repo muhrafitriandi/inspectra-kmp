@@ -101,22 +101,32 @@ final class OverlayTests: XCTestCase {
         }
     }
 
-    /// When does a native alert disappear: never, when the panel opens, or when it closes?
+    /// The app opens and closes the panel itself (12 s and 15 s after its start), so that no tap of XCUITest is involved.
     func testAlertExperiment() {
-        for variant in ["plain", "nokey"] {
-            app.launchArguments = ["-swiftui", "-variant=\(variant)"]
-            app.launch()
-            XCTAssertTrue(bubble.waitForExistence(timeout: 20))
-            app.buttons["Show dialog"].tap()
-            let dialog = app.staticTexts["Host dialog"]
-            XCTAssertTrue(dialog.waitForExistence(timeout: 10))
-            bubble.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            let opened = panel.waitForExistence(timeout: 20)
-            sleep(1)
-            let whileOpen = dialog.exists
-            app.buttons["Close panel"].tap()
-            sleep(2)
-            print("InspectraSpike: RESULT alert variant=\(variant) opened=\(opened) whileOpen=\(whileOpen) after=\(dialog.exists)")
+        app.launchArguments = ["-swiftui", "-variant=auto"]
+        app.launch()
+        app.buttons["Show dialog"].tap()
+        let dialog = app.staticTexts["Host dialog"]
+        XCTAssertTrue(dialog.waitForExistence(timeout: 6))
+        XCTAssertTrue(panel.waitForExistence(timeout: 15), "opened by itself")
+        shoot("ios-panel-over-alert")
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 10), "closed by itself")
+        sleep(2)
+        shoot("ios-alert-after-panel")
+        XCTAssertTrue(dialog.exists, "the alert is still there")
+        app.buttons["Close dialog"].tap()
+        XCTAssertTrue(dialog.waitForNonExistence(timeout: 5), "and still works")
+    }
+
+    func testAccessibilityExperiment() {
+        for variant in ["plain", "keyable", "nopan", "keyable-nopan", "events", "keyable-events"] {
+            for host in ["swiftui", "compose"] {
+                app.launchArguments = ["-variant=\(variant)"] + (host == "swiftui" ? ["-swiftui"] : [])
+                app.launch()
+                _ = bubble.waitForExistence(timeout: 20)
+                sleep(1)
+                print("InspectraSpike: RESULT variant=\(variant) host=\(host) hittable=\(bubble.isHittable)")
+            }
         }
     }
 

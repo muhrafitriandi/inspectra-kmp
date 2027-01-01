@@ -98,7 +98,7 @@ jobs:
             echo "--- host console: $args"
             (xcrun simctl launch --console --terminate-running-process "$udid" dev.host.Host $args 2>&1 & p=$!; sleep 15; kill $p) | cut -c1-400 | head -40 || true
           done
-          xcodebuild test-without-building -project Host.xcodeproj -scheme Host -destination "id=$udid" -derivedDataPath dd -resultBundlePath ../ios.xcresult -parallel-testing-enabled NO 2>&1 | tee ../ios.log | grep -E "Test Case|error:|\*\*|InspectraSpike|TREE"
+          xcodebuild test-without-building -project Host.xcodeproj -scheme Host -destination "id=$udid" -derivedDataPath dd -resultBundlePath ../ios.xcresult -parallel-testing-enabled NO 2>&1 | tee ../ios.log | grep -E "Test Case|error:|\*\*|InspectraSpike|TREE|nterrupt"
       - name: What the app logged during the tests
         if: always()
         run: xcrun simctl spawn booted log show --last 15m --style compact --predicate 'eventMessage BEGINSWITH "InspectraSpike"' | grep -vE "placed|scene active" | cut -c1-900 | tail -60

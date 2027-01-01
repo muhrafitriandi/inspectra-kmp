@@ -14,6 +14,7 @@ import platform.Foundation.NSLog
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSProcessInfo
+import platform.Foundation.NSTimer
 import platform.Foundation.NSValue
 import platform.Foundation.NSSelectorFromString
 import platform.UIKit.*
@@ -66,6 +67,11 @@ private class SceneOverlay(private val scene: UIWindowScene, environment: String
     init {
         place()
         bubble.setHidden(false)
+        if (variant == "auto") {
+            after(12.0) { open() }
+            after(15.0) { close() }
+            after(16.0) { log("auto done: presented=${topmost()}") }
+        }
     }
 
     /** The scene's safe area, from the host's window: the button's own window is too small to have one. */
@@ -96,10 +102,21 @@ private class SceneOverlay(private val scene: UIWindowScene, environment: String
         }
     }
 
-    private fun presented() = scene.windows.filterIsInstance<UIWindow>().map { it.rootViewController?.presentedViewController }
+    private fun after(seconds: Double, block: () -> Unit) {
+        NSTimer.scheduledTimerWithTimeInterval(seconds, repeats = false) { block() }
+    }
+
+    /** What the host's window shows on top, wherever in the tree it was presented from. */
+    private fun topmost(): List<String> = scene.windows.filterIsInstance<UIWindow>().map { window ->
+        fun find(controller: UIViewController?): UIViewController? = controller?.presentedViewController
+            ?: controller?.childViewControllers?.firstNotNullOfOrNull { find(it as? UIViewController) }
+        find(window.rootViewController)?.toString() ?: "-"
+    }
+
+    private fun presented() = topmost()
 
     private fun open() {
-        log("opening: key=${scene.keyWindow} presented=${presented()}")
+        log("opening: presented=${presented()}")
         hostWindow = scene.keyWindow
         bubble.setHidden(true)
         panel = UIWindow(windowScene = scene).apply {
@@ -110,14 +127,14 @@ private class SceneOverlay(private val scene: UIWindowScene, environment: String
             ) { Panel(onClose = { close() }) }
             if (variant == "nokey") setHidden(false) else makeKeyAndVisible()
         }
-        log("open: variant=$variant host=$hostWindow key=${scene.keyWindow} presented=${presented()}")
+        log("open: variant=$variant presented=${presented()}")
     }
 
     private fun close() {
         panel?.setHidden(true)
         panel?.rootViewController = null
         panel = null
-        log("closing: key=${scene.keyWindow} presented=${presented()}")
+        log("closing: presented=${presented()}")
         hostWindow?.makeKeyWindow()
         hostWindow = null
         bubble.setHidden(false)
@@ -134,7 +151,7 @@ private class SceneOverlay(private val scene: UIWindowScene, environment: String
 
 /** Pressing the button must not take the keyboard focus from the host's window. */
 private class BubbleWindow(scene: UIWindowScene) : UIWindow(windowScene = scene) {
-    override fun canBecomeKeyWindow() = false
+    override fun canBecomeKeyWindow() = variant.contains("keyable")
 }
 
 private class BubbleController(
@@ -154,11 +171,25 @@ private class BubbleController(
         button.layer.cornerRadius = SIZE / 2
         button.accessibilityLabel = "Inspectra $environment"
         button.addTarget(this, NSSelectorFromString("tapped"), UIControlEventTouchUpInside)
-        button.addGestureRecognizer(UIPanGestureRecognizer(this, NSSelectorFromString("panned:")))
+        if (variant.contains("events")) {
+            button.addTarget(this, NSSelectorFromString("down:event:"), UIControlEventTouchDown)
+            button.addTarget(this, NSSelectorFromString("moved:event:"), UIControlEventTouchDragInside or UIControlEventTouchDragOutside)
+            button.addTarget(this, NSSelectorFromString("released:event:"), UIControlEventTouchUpInside or UIControlEventTouchUpOutside or UIControlEventTouchCancel)
+        } else if (!variant.contains("nopan")) {
+            button.addGestureRecognizer(UIPanGestureRecognizer(this, NSSelectorFromString("panned:")))
+        }
         view.addSubview(button)
     }
 
-    @ObjCAction fun tapped() = onTap()
+    private var wasDragged = false
+
+    @ObjCAction fun tapped() { if (!wasDragged) onTap() }
+
+    @ObjCAction fun down(sender: UIButton, event: UIEvent) { wasDragged = false }
+
+    @ObjCAction fun moved(sender: UIButton, event: UIEvent) { wasDragged = true }
+
+    @ObjCAction fun released(sender: UIButton, event: UIEvent) { log("released dragged=$wasDragged") }
 
     @ObjCAction fun panned(pan: UIPanGestureRecognizer) = onDrag(pan)
 
