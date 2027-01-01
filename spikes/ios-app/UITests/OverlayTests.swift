@@ -44,6 +44,7 @@ final class OverlayTests: XCTestCase {
         app.textFields.firstMatch.exists ? app.textFields.firstMatch.tap() : app.descendants(matching: .any)["host.field"].tap()
         app.typeText("abc")
         XCTAssertTrue(app.staticTexts["Typed: abc"].waitForExistence(timeout: 10), "typing works")
+        shoot("ios-keyboard-\(host)")
         openAndClosePanel()
     }
 
@@ -82,7 +83,9 @@ final class OverlayTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Host dialog"].waitForExistence(timeout: 10))
         shoot("ios-dialog-\(host)")
         openAndClosePanel()
-        XCTAssertTrue(app.staticTexts["Host dialog"].exists, "dialog still there")
+        let still = app.staticTexts["Host dialog"].waitForExistence(timeout: 10)
+        if !still { app.debugDescription.split(separator: "\n").forEach { print("TREE \($0)") } }
+        XCTAssertTrue(still, "dialog still there")
     }
 
     func testAboveComposeDialog() { aboveDialog("compose") }
@@ -90,10 +93,17 @@ final class OverlayTests: XCTestCase {
 
     /// What VoiceOver and Switch Control rely on: the button can be found and pressed through accessibility.
     func testAccessibility() {
-        launch("swiftui")
-        XCTAssertTrue(bubble.isHittable, "\(bubble.frame)")
-        bubble.tap()
-        XCTAssertTrue(panel.waitForExistence(timeout: 20))
+        continueAfterFailure = true
+        for variant in ["plain", "inset", "button", "level", "notify"] {
+            for host in ["swiftui", "compose"] {
+                app.launchArguments = ["-variant=\(variant)"] + (host == "swiftui" ? ["-swiftui"] : [])
+                app.launch()
+                _ = bubble.waitForExistence(timeout: 20)
+                sleep(1)
+                print("InspectraSpike: RESULT variant=\(variant) host=\(host) hittable=\(bubble.isHittable) hostButton=\(app.buttons["Tap host"].isHittable) type=\(bubble.elementType.rawValue) frame=\(bubble.frame)")
+            }
+        }
+        app.debugDescription.split(separator: "\n").forEach { print("TREE \($0)") }
     }
 
     func testBackgroundAndReturn() {

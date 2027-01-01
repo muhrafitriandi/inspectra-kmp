@@ -13,6 +13,8 @@ import platform.CoreGraphics.CGSize
 import platform.Foundation.NSLog
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
+import platform.Foundation.NSProcessInfo
+import platform.Foundation.NSValue
 import platform.Foundation.NSSelectorFromString
 import platform.UIKit.*
 
@@ -20,7 +22,15 @@ import platform.UIKit.*
 object IosOverlay {
     private val overlays = mutableMapOf<UIWindowScene, SceneOverlay>()
 
+    /** The keyboard's top in screen coordinates, or null while it is hidden. It is a window in front of every app window. */
+    internal var keyboardTop: Double? = null
+
     fun install(environment: String) {
+        NSNotificationCenter.defaultCenter.addObserverForName(UIKeyboardWillChangeFrameNotification, null, NSOperationQueue.mainQueue) { note ->
+            val frame = (note?.userInfo?.get(UIKeyboardFrameEndUserInfoKey) as? NSValue)?.CGRectValue()
+            keyboardTop = frame?.useContents { origin.y }
+            overlays.values.forEach { it.place() }
+        }
         NSNotificationCenter.defaultCenter.addObserverForName(UISceneDidActivateNotification, null, NSOperationQueue.mainQueue) { note ->
             log("scene active: ${note?.`object`}")
             (note?.`object` as? UIWindowScene)?.let { attach(it, environment) }
@@ -37,6 +47,10 @@ object IosOverlay {
 
 private const val SIZE = 56.0
 
+/** Spike only: which accessibility experiment runs, from the launch arguments. */
+private val variant = (NSProcessInfo.processInfo.arguments.lastOrNull { "$it".startsWith("-variant=") } as? String)?.substringAfter("=") ?: "plain"
+private val margin = if (variant == "inset") 8f else 0f
+
 private fun log(message: String) = NSLog("InspectraSpike: ${message.replace("%", "%%")}")
 
 private class SceneOverlay(private val scene: UIWindowScene, environment: String) {
@@ -45,7 +59,7 @@ private class SceneOverlay(private val scene: UIWindowScene, environment: String
     private var grab = 0.0 to 0.0
     private var hostWindow: UIWindow? = null
     private val bubble: UIWindow = UIWindow(windowScene = scene).apply {
-        windowLevel = UIWindowLevelAlert + 1
+        windowLevel = if (variant == "level") UIWindowLevelNormal + 1 else UIWindowLevelAlert + 1
         rootViewController = BubbleController(environment, onTap = { open() }, onDrag = { drag(it) }, onResize = { place() })
     }
 
@@ -59,8 +73,9 @@ private class SceneOverlay(private val scene: UIWindowScene, environment: String
     private fun <R> inArea(block: (left: Float, top: Float, right: Float, bottom: Float) -> R): R {
         val host = scene.windows.filterIsInstance<UIWindow>().firstOrNull { it != bubble && it != panel }
         val (width, height) = scene.coordinateSpace.bounds.useContents { size.width to size.height }
-        return if (host == null) block(0f, 0f, width.toFloat(), height.toFloat()) else host.safeAreaInsets.useContents {
-            block(left.toFloat(), top.toFloat(), (width - right).toFloat(), (height - bottom).toFloat())
+        val keyboard = IosOverlay.keyboardTop ?: height
+        return if (host == null) block(0f, 0f, width.toFloat(), minOf(height, keyboard).toFloat()) else host.safeAreaInsets.useContents {
+            block(left.toFloat() + margin, top.toFloat(), (width - right).toFloat() - margin, minOf(height - bottom, keyboard).toFloat())
         }
     }
 
@@ -134,7 +149,23 @@ private class BubbleController(
         label.accessibilityTraits = UIAccessibilityTraitButton
         label.addGestureRecognizer(UITapGestureRecognizer(this, NSSelectorFromString("tapped")))
         label.addGestureRecognizer(UIPanGestureRecognizer(this, NSSelectorFromString("panned:")))
-        view.addSubview(label)
+        if (variant == "button") {
+            val button = UIButton.buttonWithType(UIButtonTypeCustom)
+            button.setFrame(CGRectMake(0.0, 0.0, SIZE, SIZE))
+            button.setTitle(environment, UIControlStateNormal)
+            button.backgroundColor = UIColor.orangeColor
+            button.accessibilityLabel = "Inspectra $environment"
+            button.addTarget(this, NSSelectorFromString("tapped"), UIControlEventTouchUpInside)
+            view.addSubview(button)
+        } else {
+            view.addSubview(label)
+        }
+    }
+
+    override fun viewDidAppear(animated: Boolean) {
+        super.viewDidAppear(animated)
+        log("variant=$variant root=${view.frame.useContents { "${origin.x},${origin.y} ${size.width}x${size.height}" }}")
+        if (variant == "notify") UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, null)
     }
 
     @ObjCAction fun tapped() = onTap()
