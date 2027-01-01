@@ -7,6 +7,7 @@ Status: accepted. Date: 1 January 2027.
 - **Name:** everything is under `io.github.muhrafitriandi.inspectra`. Maven Central accepts that prefix for the GitHub account.
 - **Two modules:** `inspectra-core` (what a tool needs) and `inspectra` (button and panel). Tools depend only on the core.
 - **A tool** has an id, a title, a risk, a screen and `clear()`. Without start or stop: a tool works while its screen is open.
+- **No sample app.** This repository is a library. Android UI tests run inside the library. Apple runs UI tests only against an app, so `ios-tests` has a bare one.
 - **Production** is a setting of the environment and has no default. There, tools that simulate or modify are listed as "Off in production", unless the app allows one in `allowInProduction`.
 - **Mistakes in the setup fail at once:** starting twice, two tools with one id, allowing a tool that isn't in the list.
 - **Redaction judges by name** and knows no formats besides JSON, queries and URLs. JSON it can't read comes back as null, so that the caller shows its size instead of its text. A bare word or string counts as unreadable: it could be the token itself.

@@ -1,10 +1,10 @@
 # Inspectra
 
-An in-app toolbox for developers and testers of Kotlin Multiplatform apps (Android and iOS): a floating button opens a panel with tools. It is made for internal builds, and CI proves that store builds don't contain it.
+A library that adds an in-app toolbox for developers and testers of Kotlin Multiplatform apps (Android and iOS) to an app: a floating button opens a panel with tools. It is made for internal builds, and comes with a check that your store build doesn't contain it.
 
 **Status: the foundation is there, the tools aren't.** Nothing is published yet. Next is the network inspector with API mocking.
 
-- [Set it up, and run the sample](docs/SETUP.md)
+- [Add it to an app](docs/SETUP.md)
 - [Plan](docs/PLAN.md): feasibility, architecture, roadmap
 - [Decisions](docs/adr/README.md) and their evidence
 
@@ -12,7 +12,7 @@ An in-app toolbox for developers and testers of Kotlin Multiplatform apps (Andro
 | --- | --- |
 | `inspectra-core` | What a tool needs: the contract, the environment, redaction |
 | `inspectra` | The floating button and the panel |
-| `sample` | An app with Compose, SwiftUI and XML screens |
+| `ios-tests` | The bare app that the iOS UI tests need to run against. Never published |
 | `scripts/store-check.py` | Fails when a build contains Inspectra |
 
 Check everything that doesn't need a device:

@@ -1,0 +1,18 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only in the test APK: screens for the button to sit on. -->
+    <application
+        android:label="Button test"
+        android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <activity
+            android:name="io.github.muhrafitriandi.inspectra.ComposeActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name="io.github.muhrafitriandi.inspectra.PlainActivity"
+            android:exported="false" />
+    </application>
+</manifest>
