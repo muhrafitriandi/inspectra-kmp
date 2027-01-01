@@ -10,6 +10,7 @@ import kotlinx.cinterop.ObjCAction
 import kotlinx.cinterop.useContents
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGSize
+import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSLog
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
@@ -50,6 +51,9 @@ private const val SIZE = 56.0
 
 /** Spike only: with `-auto` the app opens and closes the panel itself, for a test without any tap. */
 private val auto = "-auto" in NSProcessInfo.processInfo.arguments
+
+/** Experiment: how the circle is drawn. */
+private val look = (NSProcessInfo.processInfo.arguments.lastOrNull { "$it".startsWith("-look=") } as? String)?.substringAfter("=") ?: "behind"
 
 private fun log(message: String) = NSLog("InspectraSpike: ${message.replace("%", "%%")}")
 
@@ -174,7 +178,27 @@ private class BubbleController(
         button.accessibilityLabel = "Inspectra $environment"
         button.addTarget(this, NSSelectorFromString("tapped"), UIControlEventTouchUpInside)
         button.addGestureRecognizer(UIPanGestureRecognizer(this, NSSelectorFromString("panned:")))
-        view.addSubview(circle)
+        val orange = UIColor.orangeColor
+        when (look) {
+            "square" -> button.backgroundColor = orange                       // control: worked before
+            "behind" -> view.addSubview(circle)                               // control: failed before
+            "behind+rootfill" -> { view.backgroundColor = orange; view.addSubview(circle) }
+            "behind+faint" -> { view.backgroundColor = orange.colorWithAlphaComponent(0.02); view.addSubview(circle) }
+            "behind+buttonfaint" -> { button.backgroundColor = orange.colorWithAlphaComponent(0.02); view.addSubview(circle) }
+            "rounded12" -> { button.backgroundColor = orange; button.layer.cornerRadius = 12.0 }
+            "smallcircle" -> { button.backgroundColor = orange; button.layer.cornerRadius = SIZE / 2 - 4 }
+            "innersquare" -> {
+                view.addSubview(circle)
+                view.addSubview(UIView(frame = CGRectMake(12.0, 12.0, 32.0, 32.0)).apply { backgroundColor = orange; userInteractionEnabled = false })
+            }
+            "image" -> {
+                val image = UIGraphicsImageRenderer(size = CGSizeMake(SIZE, SIZE)).imageWithActions { _ ->
+                    orange.setFill()
+                    UIBezierPath.bezierPathWithOvalInRect(CGRectMake(0.0, 0.0, SIZE, SIZE)).fill()
+                }
+                button.setBackgroundImage(image, UIControlStateNormal)
+            }
+        }
         view.addSubview(button)
     }
 

@@ -118,6 +118,16 @@ final class OverlayTests: XCTestCase {
         XCTAssertTrue(dialog.waitForNonExistence(timeout: 5), "and still works")
     }
 
+    func testLookExperiment() {
+        for look in ["square", "behind", "behind+rootfill", "behind+faint", "behind+buttonfaint", "rounded12", "smallcircle", "innersquare", "image", "square"] {
+            app.launchArguments = ["-swiftui", "-look=\(look)"]
+            app.launch()
+            _ = bubble.waitForExistence(timeout: 20)
+            sleep(1)
+            print("InspectraSpike: RESULT look=\(look) hittable=\(bubble.isHittable)")
+        }
+    }
+
     func testBackgroundAndReturn() {
         launch("compose")
         XCUIDevice.shared.press(.home)
