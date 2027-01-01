@@ -12,5 +12,6 @@ Status: accepted. Date: 1 January 2027.
 
 ## Consequences
 
-- **Dialogs cover the button**, because they are separate windows. A test records this. Phase 1 needs a second way in, such as a launcher shortcut.
-- Not tested: other API levels, real devices, split screen, the keyboard, TalkBack, leaks.
+- **Dialogs cover the button**, because they are separate windows. A test records this. The second way in is an "Inspectra" shortcut on the app's icon, which opens the panel over the dialog (Phase 1).
+- **Phase 1 added:** the button follows the keyboard, remembers its place, and closed activities are released. `FloatingButtonTest` runs on API 24 and 34; the keyboard test needs API 30, the shortcut test API 25.
+- Not tested: real devices, split screen, TalkBack.

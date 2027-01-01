@@ -1,10 +1,7 @@
-# Every pull request. macOS minutes count many times over, so an iOS run on a branch without one needs [ios] in the commit message.
+# Every pull request, or by hand on any branch (Actions tab, Run workflow).
 name: CI
 on:
   pull_request:
-    paths-ignore: ["**.md"]
-  push:
-    branches: [claude/phase-1]
     paths-ignore: ["**.md"]
   workflow_dispatch:
 permissions: { contents: read }
@@ -74,7 +71,8 @@ jobs:
         with: { name: "android-${{ matrix.api }}", path: "shots\nandroid.log", retention-days: 14, if-no-files-found: ignore }
 
   ios:
-    if: ${{ github.event_name != 'push' || contains(github.event.head_commit.message, '[ios]') }}
+    # macOS minutes count many times over in a private repository: not while the quick checks fail.
+    needs: check
     runs-on: macos-15
     timeout-minutes: 60
     steps:
