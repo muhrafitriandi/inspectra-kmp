@@ -119,8 +119,8 @@ final class OverlayTests: XCTestCase {
     }
 
     func testAccessibilityExperiment() {
-        for variant in ["plain", "keyable", "nopan", "keyable-nopan", "events", "keyable-events"] {
-            for host in ["swiftui", "compose"] {
+        for variant in ["bare", "bare+pan", "bare+corner", "bare+window", "bare+color", "bare+small", "bare+corner+window+color+small", "bare+pan+corner+window+color", "bare"] {
+            for host in ["swiftui"] {
                 app.launchArguments = ["-variant=\(variant)"] + (host == "swiftui" ? ["-swiftui"] : [])
                 app.launch()
                 _ = bubble.waitForExistence(timeout: 20)

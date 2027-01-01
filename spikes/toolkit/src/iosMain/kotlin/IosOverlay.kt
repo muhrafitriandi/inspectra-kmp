@@ -51,6 +51,9 @@ private const val SIZE = 56.0
 /** Spike only: which accessibility experiment runs, from the launch arguments. */
 private val variant = (NSProcessInfo.processInfo.arguments.lastOrNull { "$it".startsWith("-variant=") } as? String)?.substringAfter("=") ?: "plain"
 
+/** "bare" is the button that worked; "bare+x" adds back one thing, and anything else has them all. */
+private fun on(feature: String) = !variant.startsWith("bare") || variant.contains("+$feature")
+
 private fun log(message: String) = NSLog("InspectraSpike: ${message.replace("%", "%%")}")
 
 private class SceneOverlay(private val scene: UIWindowScene, environment: String) {
@@ -58,14 +61,14 @@ private class SceneOverlay(private val scene: UIWindowScene, environment: String
     private var panel: UIWindow? = null
     private var grab = 0.0 to 0.0
     private var hostWindow: UIWindow? = null
-    private val bubble: UIWindow = BubbleWindow(scene).apply {
+    private val bubble: UIWindow = (if (on("window")) BubbleWindow(scene) else UIWindow(windowScene = scene)).apply {
         windowLevel = UIWindowLevelAlert + 1
         rootViewController = BubbleController(environment, onTap = { open() }, onDrag = { drag(it) }, onResize = { place() })
     }
 
     /** Small before it is shown: a window that starts at the scene's full size keeps that size for accessibility. */
     init {
-        place()
+        if (on("small")) place()
         bubble.setHidden(false)
         if (variant == "auto") {
             after(12.0) { open() }
@@ -166,16 +169,16 @@ private class BubbleController(
         val button = UIButton.buttonWithType(UIButtonTypeCustom)
         button.setFrame(CGRectMake(0.0, 0.0, SIZE, SIZE))
         button.setTitle(environment, UIControlStateNormal)
-        button.setTitleColor(UIColor.blackColor, UIControlStateNormal)
+        if (on("color")) button.setTitleColor(UIColor.blackColor, UIControlStateNormal)
         button.backgroundColor = UIColor.orangeColor
-        button.layer.cornerRadius = SIZE / 2
+        if (on("corner")) button.layer.cornerRadius = SIZE / 2
         button.accessibilityLabel = "Inspectra $environment"
         button.addTarget(this, NSSelectorFromString("tapped"), UIControlEventTouchUpInside)
         if (variant.contains("events")) {
             button.addTarget(this, NSSelectorFromString("down:event:"), UIControlEventTouchDown)
             button.addTarget(this, NSSelectorFromString("moved:event:"), UIControlEventTouchDragInside or UIControlEventTouchDragOutside)
             button.addTarget(this, NSSelectorFromString("released:event:"), UIControlEventTouchUpInside or UIControlEventTouchUpOutside or UIControlEventTouchCancel)
-        } else if (!variant.contains("nopan")) {
+        } else if (on("pan")) {
             button.addGestureRecognizer(UIPanGestureRecognizer(this, NSSelectorFromString("panned:")))
         }
         view.addSubview(button)
