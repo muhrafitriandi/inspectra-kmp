@@ -9,7 +9,7 @@ settings:
     ARCHS: arm64
     SWIFT_VERSION: "5.0"
   configs:
-    Internal: { KOTLIN_FRAMEWORK_BUILD_TYPE: debug, INSPECTRA_ENABLED: "true" }
+    Internal: { KOTLIN_FRAMEWORK_BUILD_TYPE: debug, INSPECTRA_ENABLED: "YES" }
     # INSPECTRA_ENABLED is missing on purpose: missing must mean "left out".
     Store: { KOTLIN_FRAMEWORK_BUILD_TYPE: release }
 targets:
@@ -27,7 +27,12 @@ targets:
     preBuildScripts:
       - name: Kotlin framework
         basedOnDependencyAnalysis: false
-        script: cd "$SRCROOT/.." && ./gradlew :host-ios:embedAndSignAppleFrameworkForXcode -Pinspectra.enabled="$INSPECTRA_ENABLED"
+        script: |
+          cd "$SRCROOT/.."
+          echo "InspectraSpike: INSPECTRA_ENABLED=[$INSPECTRA_ENABLED] in $CONFIGURATION"
+          # Xcode writes booleans as YES and NO.
+          if [ "$INSPECTRA_ENABLED" = YES ]; then enabled=true; else enabled=false; fi
+          ./gradlew :host-ios:embedAndSignAppleFrameworkForXcode -Pinspectra.enabled=$enabled
   HostUITests:
     type: bundle.ui-testing
     platform: iOS

@@ -89,6 +89,7 @@ jobs:
           xcrun simctl bootstatus "$udid" -b >/dev/null
           set -o pipefail
           xcodebuild build-for-testing -project Host.xcodeproj -scheme Host -destination "id=$udid" -derivedDataPath dd > ../ios-build.log 2>&1 || { grep -E "error|e: |went wrong" ../ios-build.log; exit 1; }
+          grep "InspectraSpike: INSPECTRA" ../ios-build.log
           hostapp=dd/Build/Products/Internal-iphonesimulator/Host.app
           python3 ../contains-inspectra.py present "$hostapp"
           # What the app itself says, for both hosts.
