@@ -1,0 +1,41 @@
+# The app that the iOS UI tests run against. Test only, never published.
+# XcodeGen: run `xcodegen generate` in this folder, then open TestHost.xcodeproj.
+name: TestHost
+options: { bundleIdPrefix: io.github.muhrafitriandi, deploymentTarget: { iOS: "16.0" } }
+settings:
+  base:
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    SWIFT_VERSION: "5.0"
+    "ARCHS[sdk=iphonesimulator*]": arm64
+targets:
+  TestHost:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.muhrafitriandi.inspectra.testhost
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        FRAMEWORK_SEARCH_PATHS: "$(SRCROOT)/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
+        OTHER_LDFLAGS: "$(inherited) -framework TestHostKit"
+    preBuildScripts:
+      - name: Kotlin framework
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$SRCROOT/.."
+          ./gradlew :ios-tests:embedAndSignAppleFrameworkForXcode
+  TestHostUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies: [{ target: TestHost }]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES, TARGETED_DEVICE_FAMILY: "1,2" } }
+schemes:
+  TestHost:
+    build: { targets: { TestHost: all, TestHostUITests: [test] } }
+    test: { targets: [TestHostUITests] }

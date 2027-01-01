@@ -27,5 +27,5 @@ From Phase 0:
 - Xcode writes booleans as `YES`. The build script must translate that to `true`. When it didn't, the app was built without Inspectra: the safe direction.
 - The check must fail on a missing or empty file. An early version passed on one.
 - It is a text search for the package name. It proves our own code is absent, not that every library Inspectra pulls in is.
-- **Phase 1 added** a release-type `uat` build that does contain Inspectra, and the check runs on every pull request, including one deliberate leak.
+- **Phase 1 added** a release-type `uat` build that does contain Inspectra, checked with the sample app that this repository had until Phase 1 was merged (`74923f6`). The check itself is tested on every pull request; using it on a store build is up to each app.
 - Not tested: a signed store archive.

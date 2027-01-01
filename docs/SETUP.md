@@ -1,6 +1,12 @@
 # Add Inspectra to an app
 
-Not published yet, so today this describes the sample in this repository. The steps are the same for any Kotlin Multiplatform app.
+Inspectra isn't on Maven Central yet. To use it from another project on your computer, publish it there:
+
+```bash
+./gradlew publishToMavenLocal
+```
+
+Then add `mavenLocal()` to the repositories in that project's `settings.gradle.kts`. The version is `0.1.0-SNAPSHOT`. The iOS targets are `iosArm64` and `iosSimulatorArm64`.
 
 Three rules keep Inspectra out of store builds:
 1. Shared code never mentions Inspectra.
@@ -12,11 +18,19 @@ Three rules keep Inspectra out of store builds:
 1. Add the dependency to internal build types or flavors only:
 
    ```kotlin
-   debugImplementation("io.github.muhrafitriandi.inspectra:inspectra:<version>")
-   "uatImplementation"("io.github.muhrafitriandi.inspectra:inspectra:<version>")
+   debugImplementation("io.github.muhrafitriandi.inspectra:inspectra:0.1.0-SNAPSHOT")
+   "uatImplementation"("io.github.muhrafitriandi.inspectra:inspectra:0.1.0-SNAPSHOT")
    ```
 
-2. Give internal and store builds a folder each, with the same function in both ([build file](../sample/android/build.gradle.kts)):
+2. Give internal and store builds a folder each, with the same function in both:
+
+   ```kotlin
+   android.sourceSets {
+       getByName("debug").kotlin.directories.add("src/internal/kotlin")
+       getByName("uat").kotlin.directories.add("src/internal/kotlin")
+       getByName("release").kotlin.directories.add("src/store/kotlin")
+   }
+   ```
 
    ```kotlin
    // src/internal/kotlin/DevTools.kt
@@ -36,8 +50,20 @@ A dialog covers the button. Long-press the app's icon and choose "Inspectra" ins
 
 ## iOS
 
-1. In the module that builds the framework, add Inspectra and its folder only when a Gradle property asks for it ([build file](../sample/ios/build.gradle.kts)). If the property is missing, Inspectra is left out.
-2. Set `INSPECTRA_ENABLED = YES` in the internal Xcode configurations only, and pass it on in the build phase that runs Gradle ([project.yml](../sample/ios-app/project.yml)):
+1. In the module that builds the framework, add Inspectra and its folder only when a Gradle property asks for it. If the property is missing, Inspectra is left out:
+
+   ```kotlin
+   val internalBuild = providers.gradleProperty("inspectra.enabled").orNull == "true"
+
+   kotlin.sourceSets.iosMain {
+       kotlin.srcDir(if (internalBuild) "src/internal/kotlin" else "src/store/kotlin")
+       dependencies {
+           if (internalBuild) implementation("io.github.muhrafitriandi.inspectra:inspectra:0.1.0-SNAPSHOT")
+       }
+   }
+   ```
+
+2. Set `INSPECTRA_ENABLED = YES` in the internal Xcode configurations only, and pass it on in the build phase that runs Gradle:
 
    ```bash
    if [ "$INSPECTRA_ENABLED" = YES ]; then enabled=true; else enabled=false; fi
@@ -78,17 +104,3 @@ It judges by names. It can't recognise a secret in free text or in the path of a
 ## Your own way in
 
 Pass `showButton = false` and call `Inspectra.open()`, for example from a shake or a menu item. In UI tests, don't start Inspectra at all.
-
-## Run the sample
-
-Android:
-
-```bash
-./gradlew :sample:android:installDebug
-```
-
-iOS, on a Mac with Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen):
-
-```bash
-cd sample/ios-app && xcodegen generate && open Sample.xcodeproj
-```

@@ -104,7 +104,7 @@ inspectra-database
   inspectra-database-sqldelight
 inspectra-tasks           incl. BGTaskScheduler and TaskRunLog
   inspectra-tasks-workmanager     (Android)
-sample                    one small app, Android + iOS
+ios-tests                 test only: the app that iOS UI tests need to run against
 ```
 
 Dependency rule: `adapter → its tool → core`, and `shell → core`. Tools never depend on each other, and the shell knows no tool by name. Modules are created in the phase that needs them, not all at the start.
@@ -206,7 +206,7 @@ For OkHttp, an application interceptor can answer without calling `proceed()`. I
 | Runtime flag only | The code is still in the store binary, which you ruled out |
 | A Gradle plugin doing it all | Nicest to use, but one more product to maintain. Decide after Phase 2 |
 
-**Proof, not trust:** CI builds the sample's store variants and fails if an Inspectra class is in the Android dex or a symbol is in the iOS framework. Apps can reuse this check. It also matters for App Review, whose guideline 2.3.1 forbids hidden features.
+**Proof, not trust:** `scripts/store-check.py` fails if an Inspectra class is in the Android dex or a symbol is in the iOS framework. Each app runs it in its own CI. It also matters for App Review, whose guideline 2.3.1 forbids hidden features.
 
 **Production environment** is a separate question from store builds: an internal build may point at PROD. There, only `Observe` tools start, and only if the app lists them. `Simulate` and `Modify` tools need an explicit opt-in per tool.
 
@@ -236,7 +236,7 @@ For OkHttp, an application interceptor can answer without calling `proceed()`. I
 | Floating button | UI tests on both: rotation, multiple windows, background and return, dialogs |
 | Leaks | The activity and the scene are released after closing |
 | Store builds | The dex and symbol check, on every pull request |
-| Outside use | The sample consumes *published* artifacts, not project modules |
+| Outside use | A real app consumes *published* artifacts, not project modules |
 
 - **Versioning:** one version for all modules, starting at 0.x, with a BOM. `explicitApi()` from day one; Kotlin's ABI check (`checkKotlinAbi`, whose configuration block still needs an opt-in) from the first snapshot.
 - **Compatibility:** iOS libraries can't be used by apps on an older Kotlin than they were built with. Build on a stated minimum and test against the latest.
@@ -248,7 +248,7 @@ For OkHttp, an application interceptor can answer without calling `proceed()`. I
 | Phase | Goal | Contents | Done when |
 | --- | --- | --- | --- |
 | **0. Proofs** (done) | Remove the big unknowns | Throwaway spikes: iOS button window, Android view across activities, leaving Inspectra out of an iOS release framework, engine wrapper on iOS | Each has a yes or no, recorded as a decision record |
-| **1. Foundation** (built; iPhone check open) | A button that opens an empty toolbox, safely | Repo, CI, `core`, shell, environment, redaction, sample, store-build check | Works on both platforms; the store check fails when Inspectra is added on purpose |
+| **1. Foundation** (built; iPhone check open) | A button that opens an empty toolbox, safely | Repo, CI, `core`, shell, environment, redaction, store-build check | Works on both platforms; the store check fails when Inspectra is added on purpose |
 | **2. Network and mocking** | The first useful release | `network`, Ktor, then OkHttp; inspector first, mocking second; **0.1 snapshot** | A second real app uses it from the published artifact |
 | **Review** | Continue, narrow or stop | Compare with section 2's alternatives | You decide |
 | **3a. Cheap inspectors** | Breadth at low cost | Navigation, preferences | The tool contract needed no change for them |
