@@ -20,3 +20,5 @@ Check everything that doesn't need a device:
 ```bash
 ./gradlew ktlintCheck testAndroidHostTest
 ```
+
+Pull requests run the shared and Android tests. The iOS tests run only by hand, because Mac minutes are expensive: run the **iOS** workflow in the Actions tab on your branch before you merge a change to iOS or shared code.
