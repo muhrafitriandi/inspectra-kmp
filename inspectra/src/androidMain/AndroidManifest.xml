@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Not exported: only the app itself and its launcher shortcut can open it. -->
+        <activity
+            android:name="io.github.muhrafitriandi.inspectra.PanelActivity"
+            android:exported="false"
+            android:label="Inspectra"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+    </application>
+</manifest>
