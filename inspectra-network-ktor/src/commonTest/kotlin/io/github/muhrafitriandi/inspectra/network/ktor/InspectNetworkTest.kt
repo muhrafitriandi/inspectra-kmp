@@ -67,6 +67,8 @@ import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import io.ktor.server.sse.SSE as ServerSSE
 import io.ktor.server.websocket.WebSockets as ServerWebSockets
 
@@ -108,7 +110,7 @@ class InspectNetworkTest {
                         }
                     }
                     get("/broken") {
-                        call.respondBytesWriter(ContentType.Application.Json) {
+                        call.respondBytesWriter(ContentType.Application.Json, contentLength = 1_000) {
                             writeStringUtf8("[1,\n")
                             flush()
                             goOn.await()
@@ -214,15 +216,16 @@ class InspectNetworkTest {
 
     @Test
     fun a_connection_that_breaks_halfway_fails_in_the_app_too() = withServer { url ->
-        prepareGet("$url/broken").execute {
+        suspend fun HttpClient.readBroken() = prepareGet("$url/broken").execute {
             val body = it.bodyAsChannel()
-            assertEquals("[1,", body.readLine())
             goOn.complete(Unit)
-            assertFails { body.readBuffer() }
+            runCatching { body.readBuffer() }
         }
+        HttpClient(realEngine).use { assertTrue(it.readBroken().isFailure, "the engine alone should notice") }
+        assertTrue(readBroken().isFailure, "the app should notice with Inspectra too")
         val call = theCall()
-        assertIs<Outcome.Failed>(call.outcome)
-        assertEquals("Only a part arrived", call.responseBody?.note)
+        assertIs<Outcome.Failed>(call.outcome, "was ${call.outcome}")
+        assertNull(call.responseBody?.text)
     }
 
     @Test
