@@ -81,4 +81,22 @@ class RedactionTest {
         assertEquals("https://api.dev/@ana?q=a@b", redaction.url("https://api.dev/@ana?q=a@b"))
         assertEquals("/relative?token=•••", redaction.url("/relative?token=x"))
     }
+
+    @Test
+    fun masks_urls_inside_text() {
+        assertEquals(
+            "Request timeout has expired [url=https://a.b/x?page=1&token=••• request_timeout=100 ms]",
+            redaction.urlsIn("Request timeout has expired [url=https://a.b/x?page=1&token=abc, request_timeout=100 ms]"),
+        )
+        assertEquals("<https://a.b/?token=•••>; rel=\"next\"", redaction.urlsIn("<https://a.b/?token=1,2[3]>; rel=\"next\""))
+        assertEquals("no link, token=1", redaction.urlsIn("no link, token=1"))
+    }
+
+    @Test
+    fun masks_urls_inside_json_values() {
+        assertEquals(
+            """{"photo":"https://a.b/p.jpg?X-Amz-Signature=•••"}""",
+            redaction.json("""{"photo": "https://a.b/p.jpg?X-Amz-Signature=f00"}"""),
+        )
+    }
 }

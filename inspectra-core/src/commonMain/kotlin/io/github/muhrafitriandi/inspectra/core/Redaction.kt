@@ -80,6 +80,9 @@ public class Redaction private constructor(
         return withoutUser(address) + query + fragment
     }
 
+    /** Free text, such as an error message, with every URL in it masked as [url] does. It can't recognise other secrets. */
+    public fun urlsIn(text: String): String = if ("://" in text) URL.replace(text) { url(it.value) } else text
+
     private fun masked(element: JsonElement): JsonElement = when (element) {
         is JsonObject -> JsonObject(
             element.mapValues { (name, value) ->
@@ -90,7 +93,8 @@ public class Redaction private constructor(
 
         is JsonArray -> JsonArray(element.map(::masked))
 
-        is JsonPrimitive -> element
+        // Links can be signed.
+        is JsonPrimitive -> if (element.isString && "://" in element.content) JsonPrimitive(urlsIn(element.content)) else element
     }
 
     public companion object {
@@ -106,6 +110,9 @@ public class Redaction private constructor(
             .withNames("pwd", "pass", "pin", "otp", "cvv", "cvc", "auth", "session", "sig", "x-amz-credential")
 
         private const val MAX_NESTING = 100
+
+        // Up to the next space or quote: brackets and commas can be part of a secret.
+        private val URL = Regex("""[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"<>]+""")
 
         private fun String.normalized() = filter { it.isLetterOrDigit() }.lowercase()
 
