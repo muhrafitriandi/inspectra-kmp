@@ -53,6 +53,17 @@ class FloatingButtonTest {
         find(button)
     }
 
+    private fun openAppDrawer() {
+        val middle = device.displayWidth / 2
+        repeat(5) {
+            device.pressHome()
+            device.waitForIdle()
+            // A flick: on a slow emulator, a slower swipe counts as a long press on the home screen.
+            device.swipe(middle, (device.displayHeight * 0.75).toInt(), middle, (device.displayHeight * 0.15).toInt(), 6)
+            if (device.wait(Until.hasObject(By.text("Sample")), 3_000)) return
+        }
+    }
+
     @Before
     fun softKeyboard() {
         device.executeShellCommand("settings put secure show_ime_with_hard_keyboard 1")
@@ -173,10 +184,7 @@ class FloatingButtonTest {
 
         val shortcuts = instrumentation.targetContext.getSystemService(ShortcutManager::class.java).dynamicShortcuts
         assertEquals(listOf("inspectra"), shortcuts.map { it.id })
-        device.pressHome()
-        device.waitForIdle()
-        val width = device.displayWidth / 2
-        device.swipe(width, (device.displayHeight * 0.8).toInt(), width, (device.displayHeight * 0.2).toInt(), 20)
+        openAppDrawer()
         find(By.text("Sample")).longClick()
         screenshot("shortcut")
         find(By.text("Inspectra")).click()

@@ -107,36 +107,19 @@ final class FloatingButtonTests: XCTestCase {
         }
     }
 
-    /// XCUITest closes a native alert by itself before it taps anything else in the app. Taps through the home screen's app are
-    /// the same touches, without that help.
-    private func touch(_ element: XCUIElement) {
-        let center = CGVector(dx: element.frame.midX, dy: element.frame.midY)
-        XCUIApplication(bundleIdentifier: "com.apple.springboard").coordinate(withNormalizedOffset: .zero).withOffset(center).tap()
-    }
-
-    func testAboveNativeAlert() {
-        launch("swiftui")
-        app.buttons["Show dialog"].tap()
-        XCTAssertTrue(app.staticTexts["Sample dialog"].waitForExistence(timeout: 10))
-        touch(bubble)
-        XCTAssertTrue(panel.waitForExistence(timeout: 20), "panel opens")
-        shoot("ios-panel-over-alert")
-        touch(app.buttons["Close"])
-        XCTAssertTrue(panel.waitForNonExistence(timeout: 10), "panel closes")
-        XCTAssertTrue(app.staticTexts["Sample dialog"].waitForExistence(timeout: 10), "the alert is still there")
-        app.buttons["Close dialog"].tap()
-        XCTAssertTrue(app.staticTexts["Sample dialog"].waitForNonExistence(timeout: 5), "and still works")
-    }
-
-    /// The same, opened by the app: also the test of Inspectra.open.
-    func testOpenedByTheAppOverAnAlert() {
+    /// The app opens the panel (Inspectra.open), not a tap on the button: XCUITest closes a native alert by itself before it taps
+    /// anything that the alert could block. The button itself is above the alert too, which docs/IPHONE-CHECK.md checks by hand.
+    func testPanelAboveNativeAlert() {
         launch("swiftui", extra: ["-open-later"])
         app.buttons["Show dialog"].tap()
-        XCTAssertTrue(app.staticTexts["Sample dialog"].waitForExistence(timeout: 6))
+        let dialog = app.staticTexts["Sample dialog"]
+        XCTAssertTrue(dialog.waitForExistence(timeout: 6))
         XCTAssertTrue(panel.waitForExistence(timeout: 20), "panel opens")
         app.buttons["Close"].tap()
         XCTAssertTrue(panel.waitForNonExistence(timeout: 10), "panel closes")
-        print("RESULT alert after the panel: \(app.staticTexts["Sample dialog"].waitForExistence(timeout: 5))")
+        XCTAssertTrue(dialog.waitForExistence(timeout: 5), "the alert is still there")
+        app.buttons["Close dialog"].tap()
+        XCTAssertTrue(dialog.waitForNonExistence(timeout: 5), "and still works")
     }
 
     func testPanelShowsATool() {
