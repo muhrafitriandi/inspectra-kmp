@@ -1,9 +1,9 @@
 # Inspectra: feasibility, architecture and roadmap
 
-Status: proposal, 1 January 2027. Phase 0 (the proofs) is in `spikes/`; its results are in `docs/adr/`.
+Status: proposal, 1 January 2027. **Phase 0 is done: all four proofs are a yes.** The code is in `spikes/`, the results and limits in [`docs/adr/`](adr/README.md). Where they differ from this plan, the records win.
 
 How sure each claim is:
-- **[tested]**: run in a throwaway spike against Ktor 3.6.2 on the JVM.
+- **[tested]**: run in a throwaway spike. Ktor 3.6.2 on the JVM and the iOS simulator; the buttons on an Android emulator and the iOS simulator.
 - **[source]**: read in the library's source or official documentation (section 11).
 - **[to prove]**: my engineering judgement. Phase 0 checks it, mostly because it needs a Mac.
 
@@ -159,7 +159,7 @@ Lessons from the spike:
 - A delayed mock triggers the app's real `HttpRequestTimeoutException` **[tested]**, so timeouts need no special simulation.
 - Plain Kotlin delegation (`HttpClientEngine by delegate`) is **silently bypassed [tested]** unless `install` is overridden too.
 - Fake responses need Ktor's `callContext()`; the obvious alternatives crash or hang **[tested]**.
-- **Cost:** `execute`, `install` and `callContext()` are marked `@InternalAPI`, so a Ktor upgrade can break the adapter. Keep it tiny and test it against each supported Ktor version. Phase 2 also tries a `sendPipeline` interceptor, which may allow the familiar `install(…)` form.
+- **Cost:** `execute`, `install` and `callContext()` are marked `@InternalAPI`, so a Ktor upgrade can break the adapter. Keep it tiny and test it against each supported Ktor version. A `sendPipeline` plugin passed the mocking tests too and allows the familiar `install(…)` form, but copying a real response with it is untried. Phase 2 decides ([0001](adr/0001-ktor-hook.md)).
 
 For OkHttp, an application interceptor can answer without calling `proceed()`. It sees one logical call, not each redirect, and the documentation should say so.
 
@@ -178,14 +178,14 @@ For OkHttp, an application interceptor can answer without calling `proceed()`. I
 | | Android | iOS |
 | --- | --- | --- |
 | Button lives in | A view added to each activity's own window | A small `UIWindow` in the app's scene |
-| Panel opens in | Its own activity | A full-screen controller in that window |
+| Panel opens in | Its own activity | A second, full-size window while it is open |
 | Permission | None | None |
 | App code changed | None | None beyond `start` |
 
-- **Why not the Android "draw over other apps" permission?** It is a special permission testers must grant by hand, and an in-app tool doesn't need it. An in-window view also shouldn't trigger the "obscured touch" protection a separate window can **[to prove]**.
+- **Why not the Android "draw over other apps" permission?** It is a special permission testers must grant by hand, and an in-app tool doesn't need it. An in-window view also doesn't trigger the "obscured touch" protection a separate window can **[tested]**.
 - **Known Android limit:** dialogs and modal sheets are separate windows, so they cover the button while open. A second way in (launcher shortcut) covers that case.
-- **iOS:** a button-sized window avoids pass-through hit-testing, which is [reported](https://livsycode.com/uikit/passthroughwindow-in-ios26-an-overlay-window-that-doesnt-steal-your-gestures/) to misbehave since iOS 18. **This is the riskiest UI assumption, so Phase 0 tests it first.**
-- **SwiftUI and native-UI apps** should work too, because nothing wraps the app's root composable. KmpInspector documents that it can't support them on iOS.
+- **iOS:** a button-sized window avoids pass-through hit-testing, which is [reported](https://livsycode.com/uikit/passthroughwindow-in-ios26-an-overlay-window-that-doesnt-steal-your-gestures/) to misbehave since iOS 18. It works in the simulator **[tested]**; a real device is still to be checked ([0003](adr/0003-ios-button.md)).
+- **SwiftUI apps** work too **[tested]**, because nothing wraps the app's root composable. KmpInspector documents that it can't support them on iOS.
 - **Behaviour:** drag, snap to the nearest side, stay inside safe areas and above the keyboard, fade when idle, remember position. Colour **and** a short label show the environment, since colour alone fails colour-blind users.
 - It can be hidden for a session, and is off in UI tests.
 
@@ -247,7 +247,7 @@ For OkHttp, an application interceptor can answer without calling `proceed()`. I
 
 | Phase | Goal | Contents | Done when |
 | --- | --- | --- | --- |
-| **0. Proofs** | Remove the big unknowns | Throwaway spikes: iOS button window, Android view across activities, leaving Inspectra out of an iOS release framework, engine wrapper on iOS | Each has a yes or no, recorded as a decision record |
+| **0. Proofs** (done) | Remove the big unknowns | Throwaway spikes: iOS button window, Android view across activities, leaving Inspectra out of an iOS release framework, engine wrapper on iOS | Each has a yes or no, recorded as a decision record |
 | **1. Foundation** | A button that opens an empty toolbox, safely | Repo, CI, `core`, shell, environment, redaction, sample, store-build check | Works on both platforms; the store check fails when Inspectra is added on purpose |
 | **2. Network and mocking** | The first useful release | `network`, Ktor, then OkHttp; inspector first, mocking second; **0.1 snapshot** | A second real app uses it from the published artifact |
 | **Review** | Continue, narrow or stop | Compare with section 2's alternatives | You decide |
@@ -267,7 +267,7 @@ Dependencies: 0 → 1 → 2 → everything else. 3a and 3b are independent of ea
 
 | Risk | Likelihood | Response |
 | --- | --- | --- |
-| iOS button window misbehaves (rotation, keyboard, multiple scenes) | Medium | Phase 0. Fallback: the app wraps its root composable |
+| iOS button window misbehaves on a real device, on iPad or with several scenes | Low to medium | Passed in the simulator; check a device early in Phase 1. Fallback: the app wraps its root composable |
 | Ktor changes its internal APIs | Medium | Tiny adapter, version test matrix |
 | Compose or Kotlin version conflicts with host apps | Medium | Few dependencies, stated minimum versions, BOM |
 | Scope outgrows one maintainer | High | Review after Phase 2; a tool ships only when complete |
