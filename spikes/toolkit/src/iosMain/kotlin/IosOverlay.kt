@@ -1,0 +1,136 @@
+@file:OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+
+package dev.inspectra.spike
+
+import androidx.compose.ui.window.ComposeUIViewController
+import kotlinx.cinterop.BetaInteropApi
+import kotlinx.cinterop.CValue
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.ObjCAction
+import kotlinx.cinterop.useContents
+import platform.CoreGraphics.CGPointMake
+import platform.CoreGraphics.CGRectMake
+import platform.CoreGraphics.CGSize
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSOperationQueue
+import platform.Foundation.NSSelectorFromString
+import platform.UIKit.*
+
+/** One small window per scene, so touches outside the button never reach Inspectra: no pass-through hit testing. */
+object IosOverlay {
+    private val overlays = mutableMapOf<UIWindowScene, SceneOverlay>()
+
+    fun install(environment: String) {
+        NSNotificationCenter.defaultCenter.addObserverForName(UISceneDidActivateNotification, null, NSOperationQueue.mainQueue) { note ->
+            (note?.`object` as? UIWindowScene)?.let { attach(it, environment) }
+        }
+        NSNotificationCenter.defaultCenter.addObserverForName(UISceneDidDisconnectNotification, null, NSOperationQueue.mainQueue) { note ->
+            (note?.`object` as? UIWindowScene)?.let { overlays.remove(it)?.remove() }
+        }
+    }
+
+    private fun attach(scene: UIWindowScene, environment: String) {
+        overlays.getOrPut(scene) { SceneOverlay(scene, environment) }.place()
+    }
+}
+
+private const val SIZE = 56.0
+
+private class SceneOverlay(private val scene: UIWindowScene, environment: String) {
+    private var position = BubblePosition()
+    private var panel: UIWindow? = null
+    private var hostWindow: UIWindow? = null
+    private val bubble: UIWindow = UIWindow(windowScene = scene).apply {
+        windowLevel = UIWindowLevelAlert + 1
+        rootViewController = BubbleController(environment, onTap = { open() }, onDrag = { drag(it) }, onResize = { place() })
+        setHidden(false)
+    }
+
+    /** The scene's safe area, from the host's window: the button's own window is too small to have one. */
+    private fun <R> inArea(block: (left: Float, top: Float, right: Float, bottom: Float) -> R): R {
+        val host = scene.windows.filterIsInstance<UIWindow>().firstOrNull { it != bubble && it != panel }
+        val (width, height) = scene.coordinateSpace.bounds.useContents { size.width to size.height }
+        return if (host == null) block(0f, 0f, width.toFloat(), height.toFloat()) else host.safeAreaInsets.useContents {
+            block(left.toFloat(), top.toFloat(), (width - right).toFloat(), (height - bottom).toFloat())
+        }
+    }
+
+    fun place(): Unit = inArea { left, top, right, bottom ->
+        val size = SIZE.toFloat()
+        bubble.setFrame(CGRectMake(position.x(left, right, size).toDouble(), position.y(top, bottom, size).toDouble(), SIZE, SIZE))
+    }
+
+    private fun drag(pan: UIPanGestureRecognizer) {
+        val (dx, dy) = pan.translationInView(null).useContents { x to y }
+        pan.setTranslation(CGPointMake(0.0, 0.0), null)
+        val (x, y) = bubble.frame.useContents { origin.x + dx to origin.y + dy }
+        bubble.setFrame(CGRectMake(x, y, SIZE, SIZE))
+        if (pan.state == UIGestureRecognizerStateEnded || pan.state == UIGestureRecognizerStateCancelled) {
+            position = inArea { l, t, r, b -> BubblePosition.from(x.toFloat(), y.toFloat(), SIZE.toFloat(), l, t, r, b) }
+            place()
+        }
+    }
+
+    private fun open() {
+        hostWindow = scene.keyWindow
+        bubble.setHidden(true)
+        panel = UIWindow(windowScene = scene).apply {
+            windowLevel = UIWindowLevelAlert + 1
+            rootViewController = ComposeUIViewController { Panel(onClose = ::close) }
+            makeKeyAndVisible()
+        }
+    }
+
+    private fun close() {
+        panel?.setHidden(true)
+        panel?.rootViewController = null
+        panel = null
+        hostWindow?.makeKeyWindow()
+        hostWindow = null
+        bubble.setHidden(false)
+        place()
+    }
+
+    fun remove() {
+        panel?.setHidden(true)
+        panel = null
+        bubble.setHidden(true)
+        bubble.rootViewController = null
+    }
+}
+
+private class BubbleController(
+    private val environment: String,
+    private val onTap: () -> Unit,
+    private val onDrag: (UIPanGestureRecognizer) -> Unit,
+    private val onResize: () -> Unit,
+) : UIViewController(nibName = null, bundle = null) {
+    override fun viewDidLoad() {
+        super.viewDidLoad()
+        val label = UILabel(frame = CGRectMake(0.0, 0.0, SIZE, SIZE))
+        label.text = environment
+        label.textAlignment = NSTextAlignmentCenter
+        label.textColor = UIColor.blackColor
+        label.backgroundColor = UIColor.orangeColor
+        label.layer.cornerRadius = SIZE / 2
+        label.clipsToBounds = true
+        label.userInteractionEnabled = true
+        label.isAccessibilityElement = true
+        (label as UIAccessibilityIdentificationProtocol).setAccessibilityIdentifier("inspectra.bubble")
+        label.accessibilityLabel = "Inspectra $environment"
+        label.accessibilityTraits = UIAccessibilityTraitButton
+        label.addGestureRecognizer(UITapGestureRecognizer(this, NSSelectorFromString("tapped")))
+        label.addGestureRecognizer(UIPanGestureRecognizer(this, NSSelectorFromString("panned:")))
+        view.addSubview(label)
+    }
+
+    @ObjCAction fun tapped() = onTap()
+
+    @ObjCAction fun panned(pan: UIPanGestureRecognizer) = onDrag(pan)
+
+    override fun viewWillTransitionToSize(size: CValue<CGSize>, withTransitionCoordinator: UIViewControllerTransitionCoordinatorProtocol) {
+        super.viewWillTransitionToSize(size, withTransitionCoordinator)
+        println("InspectraSpike: viewWillTransitionToSize")
+        withTransitionCoordinator.animateAlongsideTransition(null) { onResize() }
+    }
+}
