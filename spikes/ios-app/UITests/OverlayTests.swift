@@ -2,7 +2,7 @@ import XCTest
 
 final class OverlayTests: XCTestCase {
     private let app = XCUIApplication()
-    private var bubble: XCUIElement { app.descendants(matching: .any)["inspectra.bubble"] }
+    private var bubble: XCUIElement { app.descendants(matching: .any)["Inspectra UAT"] }
     private var panel: XCUIElement { app.staticTexts["Inspectra panel"] }
 
     override func setUp() { continueAfterFailure = false }
@@ -93,7 +93,7 @@ final class OverlayTests: XCTestCase {
         sleep(2)
         app.activate()
         XCTAssertTrue(bubble.waitForExistence(timeout: 20))
-        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "inspectra.bubble").count, 1, "one button only")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "Inspectra UAT").count, 1, "one button only")
         openAndClosePanel()
     }
 }

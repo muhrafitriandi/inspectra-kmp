@@ -8,7 +8,6 @@ import kotlinx.cinterop.CValue
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCAction
 import kotlinx.cinterop.useContents
-import platform.CoreGraphics.CGPointMake
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGSize
 import platform.Foundation.NSLog
@@ -43,6 +42,7 @@ private fun log(message: String) = NSLog("InspectraSpike: ${message.replace("%",
 private class SceneOverlay(private val scene: UIWindowScene, environment: String) {
     private var position = BubblePosition()
     private var panel: UIWindow? = null
+    private var grab = 0.0 to 0.0
     private var hostWindow: UIWindow? = null
     private val bubble: UIWindow = UIWindow(windowScene = scene).apply {
         windowLevel = UIWindowLevelAlert + 1
@@ -66,9 +66,10 @@ private class SceneOverlay(private val scene: UIWindowScene, environment: String
     }
 
     private fun drag(pan: UIPanGestureRecognizer) {
-        val (dx, dy) = pan.translationInView(null).useContents { x to y }
-        pan.setTranslation(CGPointMake(0.0, 0.0), null)
-        val (x, y) = bubble.frame.useContents { origin.x + dx to origin.y + dy }
+        // In the scene, not in the button's window: that one moves with the finger.
+        val inWindow = pan.locationInView(bubble)
+        if (pan.state == UIGestureRecognizerStateBegan) grab = inWindow.useContents { x to y }
+        val (x, y) = bubble.convertPoint(inWindow, toCoordinateSpace = scene.coordinateSpace).useContents { x - grab.first to y - grab.second }
         bubble.setFrame(CGRectMake(x, y, SIZE, SIZE))
         if (pan.state == UIGestureRecognizerStateEnded || pan.state == UIGestureRecognizerStateCancelled) {
             position = inArea { l, t, r, b -> BubblePosition.from(x.toFloat(), y.toFloat(), SIZE.toFloat(), l, t, r, b) }
@@ -124,7 +125,6 @@ private class BubbleController(
         label.clipsToBounds = true
         label.userInteractionEnabled = true
         label.isAccessibilityElement = true
-        (label as UIAccessibilityIdentificationProtocol).setAccessibilityIdentifier("inspectra.bubble")
         label.accessibilityLabel = "Inspectra $environment"
         label.accessibilityTraits = UIAccessibilityTraitButton
         label.addGestureRecognizer(UITapGestureRecognizer(this, NSSelectorFromString("tapped")))
