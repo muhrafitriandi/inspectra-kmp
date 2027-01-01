@@ -60,7 +60,7 @@ I read READMEs and didn't run these libraries. I found no navigation inspector i
 - **Performance:** copying a body must never slow the app's own read, so capture stops at a size cap.
 
 ### API mocking
-- Mocking is the same hook as inspection: record, match, then answer or continue. The two belong in one tool.
+- Mocking uses the same hook as inspection: record, match, then answer or continue. They are two tools, so that only looking can be allowed in production ([0006](adr/0006-network-inspector.md)).
 - **Limit:** a mock bypasses TLS, DNS and the server. It tests the app's handling, not the connection.
 
 ### Database
@@ -139,7 +139,7 @@ Inspectra.start(
     tools = listOf(network, NavigationTool(backStack = { backStack.toList() })),
 )
 
-val engine = network.wrap(OkHttp.create())   // the app's own Ktor engine
+createHttpClient { inspect(network) }        // extra configuration for the app's own Ktor client
 ```
 
 Names are illustrative; Phase 1 settles the API.
@@ -153,13 +153,7 @@ Names are illustrative; Phase 1 settles the API.
 | Client plugin using `on(Send)` | **Depends on install order [tested].** Installed before `HttpRequestRetry` it saw 1 of 2 attempts; installed after, 2 of 2 |
 | Wrapping the engine | **Sees every attempt [tested].** Mocked 503, then 401, then 200: retry and token refresh ran for real, and the backend got 0 requests |
 
-**Recommendation: wrap the engine.** Shared code then needs only a standard Ktor `HttpClientEngine`, so it never mentions Inspectra, which also solves store-build exclusion.
-
-Lessons from the spike:
-- A delayed mock triggers the app's real `HttpRequestTimeoutException` **[tested]**, so timeouts need no special simulation.
-- Plain Kotlin delegation (`HttpClientEngine by delegate`) is **silently bypassed [tested]** unless `install` is overridden too.
-- Fake responses need Ktor's `callContext()`; the obvious alternatives crash or hang **[tested]**.
-- **Cost:** `execute`, `install` and `callContext()` are marked `@InternalAPI`, so a Ktor upgrade can break the adapter. Keep it tiny and test it against each supported Ktor version. A `sendPipeline` plugin passed the mocking tests too and allows the familiar `install(…)` form, but copying a real response with it is untried. Phase 2 decides ([0001](adr/0001-ktor-hook.md)).
+**Decided in Phase 2: a plugin after all,** right around the engine phase instead of `on(Send)`. It sees every attempt whatever the install order, copies real responses, and needs less of Ktor's internal API. Reasons, evidence and limits: [0006](adr/0006-network-inspector.md).
 
 For OkHttp, an application interceptor can answer without calling `proceed()`. It sees one logical call, not each redirect, and the documentation should say so.
 
@@ -195,7 +189,7 @@ For OkHttp, an application interceptor can answer without calling `proceed()`. I
 
 **The approach: one wiring module in the host app.**
 
-1. Shared code never mentions Inspectra. It accepts ordinary inputs, such as an engine.
+1. Shared code never mentions Inspectra. It accepts ordinary inputs, such as extra configuration for a Ktor client.
 2. A small `:devtools` module holds all Inspectra setup.
 3. **Android:** `:androidApp` adds it per variant, for example `debugImplementation` or `qaImplementation`.
 4. **iOS:** the framework module adds it only when a Gradle property, set by the internal Xcode configurations, says so. **If the property is missing, Inspectra is left out.**
@@ -249,7 +243,7 @@ For OkHttp, an application interceptor can answer without calling `proceed()`. I
 | --- | --- | --- | --- |
 | **0. Proofs** (done) | Remove the big unknowns | Throwaway spikes: iOS button window, Android view across activities, leaving Inspectra out of an iOS release framework, engine wrapper on iOS | Each has a yes or no, recorded as a decision record |
 | **1. Foundation** (built; iPhone check open) | A button that opens an empty toolbox, safely | Repo, CI, `core`, shell, environment, redaction, store-build check | Works on both platforms; the store check fails when Inspectra is added on purpose |
-| **2. Network and mocking** | The first useful release | `network`, Ktor, then OkHttp; inspector first, mocking second; **0.1 snapshot** | A second real app uses it from the published artifact |
+| **2. Network and mocking** (inspector built) | The first useful release | `network`, Ktor, then OkHttp; inspector first, mocking second; **0.1 snapshot** | A second real app uses it from the published artifact |
 | **Review** | Continue, narrow or stop | Compare with section 2's alternatives | You decide |
 | **3a. Cheap inspectors** | Breadth at low cost | Navigation, preferences | The tool contract needed no change for them |
 | **3b. Costly inspectors** | Depth | Database (Room, then SQLDelight), background tasks | Writes refused; iOS limits shown in the UI |
@@ -288,7 +282,7 @@ Dependencies: 0 → 1 → 2 → everything else. 3a and 3b are independent of ea
 
 ### Effect on kmp-mobile-template
 
-The template is a natural first host: Inspectra could replace Chucker there and fill its documented iOS gap. That later needs an ADR, a way to wrap the engine on iOS, and read access to the back stack. Nothing was changed there.
+The template is a natural first host: Inspectra could replace Chucker there and fill its documented iOS gap. That later needs an ADR, a way to add configuration to its Ktor client, and read access to the back stack. Nothing was changed there.
 
 ## 11. Sources
 

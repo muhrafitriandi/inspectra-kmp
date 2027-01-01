@@ -1,6 +1,6 @@
 # 0001: Hook into Ktor by wrapping the engine
 
-Status: accepted for Phase 2. Date: 1 January 2027.
+Status: replaced by [0006](0006-network-inspector.md), which uses option B. Date: 1 January 2027.
 
 ## Decision
 

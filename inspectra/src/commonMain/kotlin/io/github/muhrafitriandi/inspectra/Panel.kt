@@ -25,8 +25,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,6 +37,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.muhrafitriandi.inspectra.core.InspectraTool
+import io.github.muhrafitriandi.inspectra.core.LocalToolBack
+import io.github.muhrafitriandi.inspectra.core.ToolBack
 import io.github.muhrafitriandi.inspectra.core.ToolRisk
 
 /** The toolbox: the list of tools, or the one that is open. [onBack] handles the platform's back gesture while a tool is open. */
@@ -46,13 +50,19 @@ internal fun Panel(
 ) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     val open = session.tools.firstOrNull { it.id == openId && session.isAvailable(it) }
-    onBack(open != null) { openId = null }
+    val toolBack = remember { ToolBack() }
+    val back = { if (!toolBack.handle()) openId = null }
+    onBack(open != null, back)
     MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))) {
-                Header(session, title = open?.title, onBack = { openId = null }, onClose = onClose)
+                Header(session, title = open?.title, onBack = back, onClose = onClose)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    if (open != null) open.Content() else ToolList(session, onOpen = { openId = it.id })
+                    if (open != null) {
+                        CompositionLocalProvider(LocalToolBack provides toolBack) { open.Content() }
+                    } else {
+                        ToolList(session, onOpen = { openId = it.id })
+                    }
                 }
                 if (open == null) ListActions(session, onClose)
             }

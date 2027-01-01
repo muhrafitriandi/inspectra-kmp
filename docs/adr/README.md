@@ -4,10 +4,11 @@ Records 0001 to 0004 answer the questions of Phase 0. All its proofs passed toge
 
 | Record | Question | Answer |
 | --- | --- | --- |
-| [0001](0001-ktor-hook.md) | Can Inspectra see and mock every Ktor call, on iOS too? | Yes, by wrapping the engine |
+| [0001](0001-ktor-hook.md) | Can Inspectra see and mock every Ktor call, on iOS too? | Yes; the way changed in 0006 |
 | [0002](0002-android-button.md) | Does a button inside each activity work? | Yes, but dialogs cover it |
 | [0003](0003-ios-button.md) | Does a button-sized iOS window work? | Yes, in the simulator |
 | [0004](0004-store-builds.md) | Can store builds leave Inspectra out completely? | Yes, on both platforms |
 | [0005](0005-toolbox.md) | What shape do the toolbox and its tools have? | Two modules, a five-part tool, strict in production |
+| [0006](0006-network-inspector.md) | How does the network inspector record calls? | With a Ktor plugin that masks before it stores |
 
-Nothing ran on a real device yet: [the checklist](../IPHONE-CHECK.md). The throwaway code of Phase 0 is in the history, under [`spikes/` at `d3a5e6c`](https://github.com/muhrafitriandi/inspectra-kmp/tree/d3a5e6c/spikes). Phase 2 starts from its `EngineTest`.
+Nothing ran on a real device yet: [the checklist](../IPHONE-CHECK.md). The throwaway code of Phase 0 is in the history, under [`spikes/` at `d3a5e6c`](https://github.com/muhrafitriandi/inspectra-kmp/tree/d3a5e6c/spikes).

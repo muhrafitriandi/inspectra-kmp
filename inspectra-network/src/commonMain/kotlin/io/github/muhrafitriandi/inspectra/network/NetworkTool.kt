@@ -1,6 +1,8 @@
 package io.github.muhrafitriandi.inspectra.network
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import io.github.muhrafitriandi.inspectra.core.InspectraTool
 import io.github.muhrafitriandi.inspectra.core.InternalInspectraApi
 import io.github.muhrafitriandi.inspectra.core.Redaction
@@ -89,7 +91,10 @@ public class NetworkTool internal constructor(
     }
 
     @Composable
-    override fun Content() {}
+    override fun Content() {
+        val current by log.collectAsState()
+        NetworkScreen(current)
+    }
 
     /** @property total of all bodies together, in characters. The oldest calls go first. */
     internal class Limits(

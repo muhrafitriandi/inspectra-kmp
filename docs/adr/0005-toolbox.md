@@ -15,6 +15,6 @@ Status: accepted. Date: 1 January 2027.
 
 ## Consequences
 
-- The network tool is one tool that both looks and mocks. Phase 2 must decide how it behaves in production: two tools, or one that only looks there.
+- Looking at calls and mocking them are two tools, so that one of them can run in production ([0006](0006-network-inspector.md)).
 - An R8-minified store build needs `mapping.txt` for the store check.
 - The Android shortcut stays on the app's icon after an update to a build without Inspectra, if both have the same application id. It then can't open anything. Internal builds should have an id of their own, or the app should be reinstalled.

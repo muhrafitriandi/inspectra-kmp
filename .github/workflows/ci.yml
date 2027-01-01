@@ -22,7 +22,7 @@ jobs:
       - name: Style and shared tests
         run: ./gradlew ktlintCheck testAndroidHostTest
       - name: The library can be published, and the code of its device tests compiles
-        run: ./gradlew publishToMavenLocal :inspectra:assembleAndroidDeviceTest :ios-tests:compileKotlinIosSimulatorArm64
+        run: ./gradlew publishToMavenLocal assembleAndroidDeviceTest compileTestKotlinIosSimulatorArm64 :ios-tests:compileKotlinIosSimulatorArm64
       - name: The store check finds Inspectra, and only Inspectra
         run: |
           apk=inspectra/build/outputs/apk/androidTest/inspectra-androidTest.apk
@@ -32,9 +32,10 @@ jobs:
           python3 scripts/store-check.py absent other.txt
           if python3 scripts/store-check.py absent missing.apk; then echo "::error::it passed without a file"; exit 1; fi
       - name: Android lint
-        run: ./gradlew :inspectra-core:lint :inspectra:lint
+        run: ./gradlew :inspectra-core:lint :inspectra:lint :inspectra-network:lint :inspectra-network-ktor:lint
+      - run: mkdir apks && cp */build/outputs/apk/androidTest/*.apk apks/
       - uses: actions/upload-artifact@v7
-        with: { name: apk, path: inspectra/build/outputs/apk/androidTest/inspectra-androidTest.apk, retention-days: 3 }
+        with: { name: apks, path: apks, retention-days: 3 }
 
   android:
     needs: check
@@ -45,7 +46,7 @@ jobs:
       matrix: { api: [24, 34] }
     steps:
       - uses: actions/download-artifact@v8
-        with: { name: apk }
+        with: { name: apks }
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -62,9 +63,12 @@ jobs:
           script: |
             adb shell settings put global hide_error_dialogs 1
             adb install -r -t inspectra-androidTest.apk
+            adb install -r -t inspectra-network-androidTest.apk
             adb shell am instrument -w io.github.muhrafitriandi.inspectra.test/androidx.test.runner.AndroidJUnitRunner | tee android.log
+            adb shell am instrument -w io.github.muhrafitriandi.inspectra.network.test/androidx.test.runner.AndroidJUnitRunner | tee network.log
             mkdir -p shots && adb pull /sdcard/Android/data/io.github.muhrafitriandi.inspectra.test/files shots/ || true
             grep -q "^OK (" android.log
+            grep -q "^OK (" network.log
       - if: always()
         uses: actions/upload-artifact@v7
-        with: { name: "android-${{ matrix.api }}", path: "shots\nandroid.log", retention-days: 14, if-no-files-found: ignore }
+        with: { name: "android-${{ matrix.api }}", path: "shots\n*.log", retention-days: 14, if-no-files-found: ignore }

@@ -102,14 +102,14 @@ private suspend fun HttpResponse.recordedBy(recording: CallRecording): HttpRespo
         } catch (cause: Throwable) {
             val cancelled = runCatching { responseContext.ensureActive() }.exceptionOrNull()
             // Nobody can read the copy any more: that was the app, not the connection.
-            val dropped = if (channel.isClosedForWrite) CancellationException() else null
+            val dropped = if (channel.isClosedForWrite) CancellationException("The app dropped the response") else null
             recording.failed(cancelled ?: dropped ?: cause)
             throw cause
         }
     }
     // When the app drops the response at once, the copying above never even starts.
     copy.job.invokeOnCompletion { cause ->
-        recording.failed(cause ?: CancellationException())
+        recording.failed(cause ?: CancellationException("The app dropped the response"))
         source.cancel(cause)
     }
     return call.replaceResponse { copy.channel }.response
