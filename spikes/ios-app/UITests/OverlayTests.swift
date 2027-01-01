@@ -25,7 +25,8 @@ final class OverlayTests: XCTestCase {
     }
 
     private func openAndClosePanel() {
-        bubble.tap()
+        // A real touch at the button's place. tap() asks accessibility first: testAccessibility covers that.
+        bubble.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(panel.waitForExistence(timeout: 20), "panel opens")
         app.buttons["Close panel"].tap()
         XCTAssertTrue(bubble.waitForExistence(timeout: 20), "button is back")
@@ -43,7 +44,7 @@ final class OverlayTests: XCTestCase {
         app.textFields.firstMatch.exists ? app.textFields.firstMatch.tap() : app.descendants(matching: .any)["host.field"].tap()
         app.typeText("abc")
         XCTAssertTrue(app.staticTexts["Typed: abc"].waitForExistence(timeout: 10), "typing works")
-        XCTAssertTrue(bubble.isHittable, "button usable while typing")
+        openAndClosePanel()
     }
 
     func testComposeHostKeepsWorking() { hostKeepsWorking("compose") }
@@ -86,6 +87,14 @@ final class OverlayTests: XCTestCase {
 
     func testAboveComposeDialog() { aboveDialog("compose") }
     func testAboveNativeAlert() { aboveDialog("swiftui") }
+
+    /// What VoiceOver and Switch Control rely on: the button can be found and pressed through accessibility.
+    func testAccessibility() {
+        launch("swiftui")
+        XCTAssertTrue(bubble.isHittable, "\(bubble.frame)")
+        bubble.tap()
+        XCTAssertTrue(panel.waitForExistence(timeout: 20))
+    }
 
     func testBackgroundAndReturn() {
         launch("compose")

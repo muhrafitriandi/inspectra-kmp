@@ -47,7 +47,12 @@ private class SceneOverlay(private val scene: UIWindowScene, environment: String
     private val bubble: UIWindow = UIWindow(windowScene = scene).apply {
         windowLevel = UIWindowLevelAlert + 1
         rootViewController = BubbleController(environment, onTap = { open() }, onDrag = { drag(it) }, onResize = { place() })
-        setHidden(false)
+    }
+
+    /** Small before it is shown: a window that starts at the scene's full size keeps that size for accessibility. */
+    init {
+        place()
+        bubble.setHidden(false)
     }
 
     /** The scene's safe area, from the host's window: the button's own window is too small to have one. */
