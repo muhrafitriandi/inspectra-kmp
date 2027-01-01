@@ -1,0 +1,113 @@
+# Every pull request, or by hand on any branch (Actions tab, Run workflow).
+name: CI
+on:
+  pull_request:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.event_name }}-${{ github.ref }}", cancel-in-progress: true }
+defaults: { run: { shell: bash } }
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: zulu, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v6
+        with: { cache-provider: basic }
+      - run: .github/ci-gradle.sh
+      - name: Style and shared tests
+        run: ./gradlew ktlintCheck testAndroidHostTest
+      - name: Store builds hold no Inspectra, internal builds do
+        run: |
+          apk=sample/android/build/outputs/apk
+          ./gradlew :sample:android:assembleDebug :sample:android:assembleUat :sample:android:assembleRelease :sample:android:assembleDebugAndroidTest
+          python3 scripts/store-check.py present $apk/debug/android-debug.apk
+          python3 scripts/store-check.py present $apk/uat/android-uat.apk
+          python3 scripts/store-check.py absent $apk/release/android-release-unsigned.apk
+          cp -r $apk apks
+          # The check must fail when somebody adds Inspectra to the store build.
+          ./gradlew :sample:android:assembleRelease -Pinspectra.leak=true
+          if python3 scripts/store-check.py absent $apk/release/android-release-unsigned.apk; then echo "::error::the check missed a leak"; exit 1; fi
+      - name: Android lint
+        run: ./gradlew :inspectra-core:lint :inspectra:lint :sample:android:lintDebug
+      - uses: actions/upload-artifact@v7
+        with: { name: apks, path: "apks/debug/*.apk\napks/androidTest/debug/*.apk", retention-days: 3 }
+
+  android:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { api: [24, 34] }
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: apks }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Tests on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          profile: pixel_7_pro
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # The emulator's own launcher sometimes hangs on a slow machine, and its error dialog would cover the app.
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            adb install -r -t debug/android-debug.apk && adb install -r -t androidTest/debug/android-debug-androidTest.apk
+            adb shell am instrument -w io.github.muhrafitriandi.sample.test/androidx.test.runner.AndroidJUnitRunner | tee android.log
+            mkdir -p shots && adb pull /sdcard/Android/data/io.github.muhrafitriandi.sample/files shots/ || true
+            grep -q "^OK (" android.log
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "android-${{ matrix.api }}", path: "shots\nandroid.log", retention-days: 14, if-no-files-found: ignore }
+
+  ios:
+    # macOS minutes count many times over in a private repository: not while the quick checks fail.
+    needs: check
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: zulu, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v6
+        with: { cache-provider: basic }
+      - uses: actions/cache@v6
+        with: { path: ~/.konan, key: "konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}" }
+      - run: .github/ci-gradle.sh
+      - name: Shared tests on the simulator
+        run: ./gradlew iosSimulatorArm64Test
+      - name: The internal app holds Inspectra
+        working-directory: sample/ios-app
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install -q xcodegen
+          xcodegen generate
+          xcodebuild build-for-testing -project Sample.xcodeproj -scheme Sample -destination "generic/platform=iOS Simulator" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { grep -E "error|e: |went wrong" build.log; exit 1; }
+          python3 ../../scripts/store-check.py present dd/Build/Products/Internal-iphonesimulator/Sample.app
+      - name: Button and panel on an iPhone and an iPad
+        working-directory: sample/ios-app
+        run: |
+          udid() { xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if x['name'].startswith('$1')))"; }
+          failed=0
+          run() { xcrun simctl bootstatus "$1" -b >/dev/null; xcodebuild test-without-building -project Sample.xcodeproj -scheme Sample -destination "id=$1" -derivedDataPath dd -resultBundlePath "$2.xcresult" -parallel-testing-enabled NO "${@:3}" > "$2.log" 2>&1 || failed=1; grep -E "Test Case|error:|\*\*|RESULT|nterrupt" "$2.log"; xcrun xcresulttool export attachments --path "$2.xcresult" --output-path "shots/$2" || true; }
+          run "$(udid iPhone)" iphone
+          run "$(udid iPad)" ipad -only-testing SampleUITests/FloatingButtonTests/testSeveralWindows -only-testing SampleUITests/FloatingButtonTests/testSwiftUIHostKeepsWorking -only-testing SampleUITests/FloatingButtonTests/testRotation
+          exit $failed
+      - name: The app that Xcode builds for the store holds no Inspectra
+        if: ${{ !cancelled() }}
+        working-directory: sample/ios-app
+        run: |
+          xcodebuild build -project Sample.xcodeproj -scheme Sample -configuration Store -destination "generic/platform=iOS Simulator" -derivedDataPath store CODE_SIGNING_ALLOWED=NO > store.log 2>&1 || { grep -E "error|e: |went wrong" store.log; exit 1; }
+          python3 ../../scripts/store-check.py absent store/Build/Products/Store-iphonesimulator/Sample.app
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: ios, path: "sample/ios-app/shots\nsample/ios-app/*.log", retention-days: 14, if-no-files-found: ignore }

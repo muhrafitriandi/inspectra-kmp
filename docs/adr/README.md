@@ -1,6 +1,6 @@
 # Decision records
 
-One record per Phase 0 question. All proofs passed together on commit `d3a5e6c`: [run 53157018879](https://github.com/muhrafitriandi/inspectra-kmp/actions/runs/53157018879).
+Records 0001 to 0004 answer the questions of Phase 0. All its proofs passed together on commit `d3a5e6c`: [run 53157018879](https://github.com/muhrafitriandi/inspectra-kmp/actions/runs/53157018879).
 
 | Record | Question | Answer |
 | --- | --- | --- |
@@ -8,5 +8,6 @@ One record per Phase 0 question. All proofs passed together on commit `d3a5e6c`:
 | [0002](0002-android-button.md) | Does a button inside each activity work? | Yes, but dialogs cover it |
 | [0003](0003-ios-button.md) | Does a button-sized iOS window work? | Yes, in the simulator |
 | [0004](0004-store-builds.md) | Can store builds leave Inspectra out completely? | Yes, on both platforms |
+| [0005](0005-toolbox.md) | What shape do the toolbox and its tools have? | Two modules, a five-part tool, strict in production |
 
-Nothing ran on a real device. The code in `spikes/` is throwaway: Phase 1 starts clean and takes over the tests and the lessons.
+Nothing ran on a real device yet: [the checklist](../IPHONE-CHECK.md). The throwaway code of Phase 0 is in the history, under [`spikes/` at `d3a5e6c`](https://github.com/muhrafitriandi/inspectra-kmp/tree/d3a5e6c/spikes). Phase 2 starts from its `EngineTest`.

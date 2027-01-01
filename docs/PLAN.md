@@ -1,6 +1,6 @@
 # Inspectra: feasibility, architecture and roadmap
 
-Status: proposal, 1 January 2027. **Phase 0 is done: all four proofs are a yes.** The code is in `spikes/`, the results and limits in [`docs/adr/`](adr/README.md). Where they differ from this plan, the records win.
+Status: proposal, 1 January 2027. **Phase 0 is done: all four proofs are a yes.** The results and limits in [`docs/adr/`](adr/README.md). Where they differ from this plan, the records win.
 
 How sure each claim is:
 - **[tested]**: run in a throwaway spike. Ktor 3.6.2 on the JVM and the iOS simulator; the buttons on an Android emulator and the iOS simulator.
@@ -248,7 +248,7 @@ For OkHttp, an application interceptor can answer without calling `proceed()`. I
 | Phase | Goal | Contents | Done when |
 | --- | --- | --- | --- |
 | **0. Proofs** (done) | Remove the big unknowns | Throwaway spikes: iOS button window, Android view across activities, leaving Inspectra out of an iOS release framework, engine wrapper on iOS | Each has a yes or no, recorded as a decision record |
-| **1. Foundation** | A button that opens an empty toolbox, safely | Repo, CI, `core`, shell, environment, redaction, sample, store-build check | Works on both platforms; the store check fails when Inspectra is added on purpose |
+| **1. Foundation** (built; iPhone check open) | A button that opens an empty toolbox, safely | Repo, CI, `core`, shell, environment, redaction, sample, store-build check | Works on both platforms; the store check fails when Inspectra is added on purpose |
 | **2. Network and mocking** | The first useful release | `network`, Ktor, then OkHttp; inspector first, mocking second; **0.1 snapshot** | A second real app uses it from the published artifact |
 | **Review** | Continue, narrow or stop | Compare with section 2's alternatives | You decide |
 | **3a. Cheap inspectors** | Breadth at low cost | Navigation, preferences | The tool contract needed no change for them |

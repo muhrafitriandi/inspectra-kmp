@@ -10,6 +10,8 @@ Status: accepted. Date: 1 January 2027.
 
 ## Evidence
 
+From Phase 0:
+
 | Build | Mentions of Inspectra |
 | --- | --- |
 | Android debug APK | 97 |
@@ -25,4 +27,5 @@ Status: accepted. Date: 1 January 2027.
 - Xcode writes booleans as `YES`. The build script must translate that to `true`. When it didn't, the app was built without Inspectra: the safe direction.
 - The check must fail on a missing or empty file. An early version passed on one.
 - It is a text search for the package name. It proves our own code is absent, not that every library Inspectra pulls in is.
-- Not tested: a signed store archive, and release-type internal builds (SIT, UAT) on Android, which use the same mechanism with another variant.
+- **Phase 1 added** a release-type `uat` build that does contain Inspectra, and the check runs on every pull request, including one deliberate leak.
+- Not tested: a signed store archive.
