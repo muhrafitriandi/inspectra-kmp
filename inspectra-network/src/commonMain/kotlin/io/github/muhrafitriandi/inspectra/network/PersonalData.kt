@@ -43,8 +43,12 @@ internal enum class PersonalKind(
     }
 }
 
-/** What was found, with its values. */
-internal class PersonalData {
+/**
+ * What was found, with its values.
+ *
+ * @property hasStandIns puts a value of the same type in the place of a hidden one, instead of the mask.
+ */
+internal class PersonalData(private val hasStandIns: Boolean = false) {
     private val values = linkedMapOf<PersonalKind, MutableSet<String>>()
     val found: Map<PersonalKind, Set<String>> get() = values.toList().sortedBy { it.first }.toMap()
 
@@ -65,6 +69,19 @@ internal class PersonalData {
             responseHeaders = pairs(call.responseHeaders),
             responseBody = call.responseBody?.let(::body),
         )
+    }
+
+    /** Not in the address, which would then fit another call. */
+    fun hide(mock: Mock, hidden: Set<PersonalKind>): Mock {
+        val json = jsonOrNull(mock.answer.body)
+        val body = if (json == null) form(mock.answer.body, hidden) else jsonLines(hide(json, hidden)).joinToString("\n") { it.text }
+        return mock.copy(answer = mock.answer.copy(headers = mock.answer.headers.map { (name, value) -> name to hide(name, value, hidden) }, body = body))
+    }
+
+    private fun standIn(value: JsonPrimitive) = when {
+        !hasStandIns -> JsonPrimitive(Redaction.MASK)
+        value.isString -> JsonPrimitive("hidden")
+        else -> JsonPrimitive(0)
     }
 
     private fun hide(
@@ -99,7 +116,7 @@ internal class PersonalData {
         // `"emailVerified": true` gives nobody away.
         value is JsonPrimitive && (value is JsonNull || value.type == FieldType.YesNo) -> value
 
-        value is JsonPrimitive -> if (hide(name, value.content, hidden) == value.content) value else JsonPrimitive(Redaction.MASK)
+        value is JsonPrimitive -> if (hide(name, value.content, hidden) == value.content) value else standIn(value)
 
         // A list of phone numbers, or an address with its parts.
         PersonalKind.of(name) != null && value.children().all { (_, child) -> child is JsonPrimitive } ->

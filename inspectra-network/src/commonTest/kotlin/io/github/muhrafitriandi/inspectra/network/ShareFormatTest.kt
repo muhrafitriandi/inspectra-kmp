@@ -1,5 +1,6 @@
 package io.github.muhrafitriandi.inspectra.network
 
+import io.github.muhrafitriandi.inspectra.core.Redaction
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -12,6 +13,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 
 class ShareFormatTest {
+    private val masking = Masking(Redaction.Default)
     private val json = listOf("Content-Type" to "application/json")
     private val order = call("POST", "https://api.a.b/v1/orders?dry=1", json, bodyOf("""{"item":7}"""), 422, json, bodyOf("""{"total":1.50}""")).copy(duration = 214.milliseconds)
     private val lost = call("GET", "https://cdn.a.b/x", status = null, outcome = Outcome.Failed("timeout"), id = 2).copy(startedAt = Instant.fromEpochSeconds(-5))
@@ -127,14 +129,14 @@ class ShareFormatTest {
     fun names_a_file_after_what_is_in_it() {
         assertEquals("post-v1-orders-422", order.label.slug())
         assertEquals("inspectra", "•••".slug())
-        assertEquals("sprint-10.inspectra.json", ShareForm(listOf(order), "Sprint 10!", ShareFormat.Collection).output().file.name)
+        assertEquals("sprint-10.inspectra.json", ShareForm(listOf(order), "Sprint 10!", ShareFormat.Collection).output(masking).file.name)
     }
 
     @Test
     fun a_command_does_not_count_what_only_the_answer_has() {
         val call = order.copy(responseBody = bodyOf("""{"email":"a@b.c"}"""))
-        assertEquals(emptyMap(), ShareForm(listOf(call), "x", ShareFormat.Curl).apply { choose(ShareFormat.Curl) }.output().personal)
-        val read = ShareForm(listOf(call), "x").output()
+        assertEquals(emptyMap(), ShareForm(listOf(call), "x", ShareFormat.Curl).apply { choose(ShareFormat.Curl) }.output(masking).personal)
+        val read = ShareForm(listOf(call), "x").output(masking)
         assertEquals(setOf(PersonalKind.Email), read.personal.keys)
         assertFalse("a@b.c" in read.file.text, "hidden unless someone shows it")
     }

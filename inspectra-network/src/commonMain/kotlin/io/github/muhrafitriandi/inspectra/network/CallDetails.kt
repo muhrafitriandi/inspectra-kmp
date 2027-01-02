@@ -68,14 +68,25 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
-/** One call. Another one starts at its top. */
+/**
+ * One call. Another one starts at its top.
+ *
+ * @param facts about the call that it doesn't know itself, such as where it is saved.
+ * @param menu more to do with it, besides copying.
+ * @param isSaved in a collection: it can hold what someone typed, so copying masks it again.
+ * @param actions at the bottom.
+ */
 @Composable
 internal fun CallDetails(
     call: NetworkCall,
-    onMock: ((NetworkCall) -> Unit)?,
-    onShare: (ShareForm) -> Unit,
-    onReport: (NetworkCall) -> Unit,
-) = key(call.id) {
+    workspace: Workspace,
+    facts: List<Pair<String, String>>,
+    menu: List<MenuAction>,
+    isSaved: Boolean = false,
+    actions: @Composable RowScope.() -> Unit,
+) = key(call.id, isSaved) {
+    // What leaves the screen.
+    val outside = remember(call) { if (isSaved) workspace.masking.again(call) else call }
     val copy = rememberCopy()
     var view by remember { mutableStateOf(DetailView()) }
     // Null while nobody searches.
@@ -83,8 +94,8 @@ internal fun CallDetails(
     val search = query?.trim().orEmpty()
     val isSearching = search.isNotEmpty()
     // A large body takes a moment to spread out.
-    val rows by produceState(emptyList<DetailRow>(), call, view, isSearching) {
-        value = withContext(Dispatchers.Default) { call.detailRows(view, isSearching) }
+    val rows by produceState(emptyList<DetailRow>(), call, view, isSearching, facts) {
+        value = withContext(Dispatchers.Default) { call.detailRows(view, isSearching, facts) }
     }
     val found = remember(rows, search) { if (isSearching) rows.indices.filter { rows[it].text.contains(search, ignoreCase = true) } else emptyList() }
     val listState = rememberLazyListState()
@@ -104,13 +115,13 @@ internal fun CallDetails(
     Column(Modifier.fillMaxSize()) {
         CallHeader(
             call,
+            hasBack = isSaved || !LocalToolHost.current.isWide,
             onSearch = { query = if (query == null) "" else null },
             listOfNotNull(
-                MenuAction(ToolIcons.Copy, "Copy as cURL") { copy("cURL", call.toCurl()) },
-                MenuAction(ToolIcons.Copy, "Copy the URL") { copy("URL", call.url) },
-                call.responseBody?.text?.let { MenuAction(ToolIcons.Copy, "Copy the response body") { copy("Response body", prettyJson(it) ?: it) } },
-                MenuAction(ToolIcons.Warning, "Report a problem") { onReport(call) },
-            ),
+                MenuAction(ToolIcons.Copy, "Copy as cURL") { copy("cURL", outside.toCurl()) },
+                MenuAction(ToolIcons.Copy, "Copy the URL") { copy("URL", outside.url) },
+                outside.responseBody?.text?.let { MenuAction(ToolIcons.Copy, "Copy the response body") { copy("Response body", prettyJson(it) ?: it) } },
+            ) + menu,
         )
         query?.let { text ->
             SearchField(text, { query = it }, "Find in this call", Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
@@ -140,8 +151,8 @@ internal fun CallDetails(
                     is DetailRow.Head -> PartHead(
                         row,
                         onToggle = { view = view.copy(toggled = view.toggled.toggled(row.part)) },
-                        onCopy = { call.textOf(row.part, view.asJson)?.let { copy(row.part.title, it) } },
-                        onShare = { onShare(ShareForm(listOf(call), call.label, ShareFormat.Text, setOf(row.part))) },
+                        onCopy = { outside.textOf(row.part, view.asJson)?.let { copy(row.part.title, it) } },
+                        onShare = { workspace.share(ShareForm(listOf(call), call.label, ShareFormat.Text, setOf(row.part))) },
                     )
 
                     is DetailRow.Pair -> PairRow(row, search) { copy(row.name, row.value) }
@@ -160,10 +171,7 @@ internal fun CallDetails(
                 }
             }
         }
-        ActionBar {
-            BarAction(ToolIcons.Share, "Share", { onShare(ShareForm(listOf(call), call.label)) })
-            if (onMock != null && call.outcome != Outcome.InProgress) BarAction(ToolIcons.Mock, "Mock", { onMock(call) })
-        }
+        ActionBar(actions)
     }
 }
 
@@ -189,6 +197,7 @@ internal fun rememberCopy(): (name: String, text: String) -> Unit {
 @Composable
 private fun CallHeader(
     call: NetworkCall,
+    hasBack: Boolean,
     onSearch: () -> Unit,
     actions: List<MenuAction>,
 ) {
@@ -196,7 +205,7 @@ private fun CallHeader(
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         Column(Modifier.fillMaxWidth().background(InspectraTheme.colors.fillOf(call.tone)).padding(bottom = 14.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!host.isWide) IconAction(ToolIcons.Back, "Back", host::back)
+                if (hasBack) IconAction(ToolIcons.Back, "Back", host::back)
                 Spacer(Modifier.weight(1f))
                 IconAction(ToolIcons.Search, "Find in this call", onSearch)
                 MoreMenu(actions)

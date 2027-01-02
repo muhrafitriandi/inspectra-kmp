@@ -28,9 +28,13 @@ class SessionTest {
     }
 
     private object NoStorage : ToolStorage {
-        override fun read() = null
+        override fun names() = emptyList<String>()
 
-        override fun write(text: String) = Unit
+        override fun read(name: String) = null
+
+        override fun write(name: String, text: String) = Unit
+
+        override fun delete(name: String) = Unit
     }
 
     private fun session(vararg tools: InspectraTool) = Session(tools.toList(), "App 1.0", "Phone", ButtonSwitch(false, TestScope()) {}, open = {})

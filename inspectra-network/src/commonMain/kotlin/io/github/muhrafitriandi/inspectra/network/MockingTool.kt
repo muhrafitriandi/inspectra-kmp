@@ -68,7 +68,7 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
         this.storage.value = storage
         worker.launch {
             // Without readable mocks the app still has to work, so it starts with none.
-            val read = runCatching { storage.read()?.let { Format.decodeFromString<List<Mock>>(it) } }.getOrNull()
+            val read = runCatching { storage.read(NAME)?.let { Format.decodeFromString<List<Mock>>(it) } }.getOrNull()
             while (true) {
                 val changes = early.value ?: break
                 saved.value = changes.fold(read.orEmpty()) { mocks, change -> change(mocks) }
@@ -121,6 +121,13 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
         return mocks
     }
 
+    /** @return what was there before. */
+    internal fun replaceAll(action: (List<Mock>) -> List<Mock>): List<Mock> {
+        val before = saved.value.orEmpty()
+        change(action)
+        return before
+    }
+
     internal fun newId(): Long = (saved.value.orEmpty().maxOfOrNull { it.id } ?: 0) + 1
 
     /** Switches every mock off, so that the app talks to its server again. The mocks themselves stay. */
@@ -136,7 +143,7 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
 
     private fun changed() {
         updateStatus()
-        worker.launch { storage.value?.write(Format.encodeToString(saved.value.orEmpty())) }
+        worker.launch { storage.value?.write(NAME, Format.encodeToString(saved.value.orEmpty())) }
     }
 
     private fun updateStatus() {
@@ -150,12 +157,17 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
         }
     }
 
-    private var form by mutableStateOf<MockForm?>(null)
+    internal var form by mutableStateOf<MockForm?>(null)
+
+    /** Collections open here too. Null without a [NetworkTool]. */
+    internal var workspace: Workspace? = null
 
     @Composable
-    override fun Content(): Unit = MockingScreen(this, form, onForm = { form = it })
+    override fun Content(): Unit = MockingScreen(this, form, workspace, onForm = { form = it })
 
     private companion object {
+        const val NAME = "mocks"
+
         /** An older version may meet what a newer one saved. */
         val Format = Json { ignoreUnknownKeys = true }
     }

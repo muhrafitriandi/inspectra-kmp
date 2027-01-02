@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -30,6 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -289,6 +293,42 @@ public fun Tag(text: String, tone: Tone): Unit = Text(
     color = Color.White,
     style = InspectraTheme.small,
 )
+
+/** A quiet [Tag], such as the label of a collection. */
+@InternalInspectraApi
+@Composable
+public fun NoteTag(text: String): Unit = Text(
+    text,
+    Modifier.clip(RoundedCornerShape(6.dp)).background(InspectraTheme.colors.surface).padding(horizontal = 8.dp, vertical = 2.dp),
+    style = InspectraTheme.label,
+)
+
+/** The parts of a tool, under its title. */
+@InternalInspectraApi
+@Composable
+public fun ToolTabs(
+    titles: List<String>,
+    chosen: Int,
+    onChoose: (Int) -> Unit,
+) {
+    val colors = InspectraTheme.colors
+    Column {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).selectableGroup()) {
+            titles.forEachIndexed { index, title ->
+                val isChosen = index == chosen
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .selectable(isChosen, role = Role.Tab) { onChoose(index) }
+                        .drawBehind { if (isChosen) drawRect(colors.ink, Offset(0f, size.height - 3.dp.toPx()), Size(size.width, 3.dp.toPx())) }
+                        .heightIn(min = 44.dp),
+                    Alignment.Center,
+                ) { Text(title, color = if (isChosen) colors.ink else colors.muted, maxLines = 1, style = InspectraTheme.label) }
+            }
+        }
+        HorizontalDivider(color = colors.line)
+    }
+}
 
 /** In place of a list that has nothing to show: why, and what to do about it. */
 @InternalInspectraApi

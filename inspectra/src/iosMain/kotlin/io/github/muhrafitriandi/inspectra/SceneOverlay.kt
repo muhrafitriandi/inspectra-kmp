@@ -38,6 +38,8 @@ internal class SceneOverlay(
         launch { session.button.choice.collect { place() } }
     }
 
+    private val filePicker = FilePicker(session::picked)
+
     /** While someone drags. */
     private var target: HideTargetWindow? = null
     private var panel: UIWindow? = null
@@ -67,10 +69,14 @@ internal class SceneOverlay(
             rootViewController = ComposeUIViewController(
                 // Compose wants an Info.plist key that an app without Compose has no reason to set.
                 configure = { enforceStrictPlistSanityCheck = false },
-            ) { Panel(session, onClose = ::close, onShare = { panel?.rootViewController?.share(it) }) }
+            ) { Panel(session, onClose = ::close, onShare = { panel?.rootViewController?.share(it) }, onPickFile = ::pickFile) }
             makeKeyAndVisible()
         }
         place()
+    }
+
+    private fun pickFile() {
+        panel?.rootViewController?.let(filePicker::openFrom)
     }
 
     private fun close() {

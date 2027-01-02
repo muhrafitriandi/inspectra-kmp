@@ -17,11 +17,15 @@ class MockingToolTest {
         var text: String? = null,
         private val broken: Boolean = false,
     ) : ToolStorage {
-        override fun read() = if (broken) error("The disk is broken") else text
+        override fun names() = listOf("mocks")
 
-        override fun write(text: String) {
+        override fun read(name: String) = if (broken) error("The disk is broken") else text
+
+        override fun write(name: String, text: String) {
             this.text = text
         }
+
+        override fun delete(name: String) = Unit
     }
 
     private fun tool(storage: ToolStorage? = FakeStorage()) = MockingTool(Dispatchers.Unconfined).also { tool -> storage?.let(tool::start) }

@@ -5,10 +5,13 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Log
+import io.github.muhrafitriandi.inspectra.core.PickedFile
 import io.github.muhrafitriandi.inspectra.core.SharedContent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** Files on their way to another app. Android may clear the folder, and every start of the app does. */
@@ -42,3 +45,26 @@ internal fun sendIntent(context: Context, content: SharedContent): Intent {
 
 /** Every chat and mail app takes this one. The name of the file says the rest. */
 internal const val FILE_TYPE = "text/plain"
+
+/** The file that someone picked, which can come from another app and be anything. */
+internal fun Context.read(uri: Uri): PickedFile {
+    val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+    val text = try {
+        contentResolver.openInputStream(uri)?.use { stream ->
+            // The size that an app names can be wrong, so read one byte more than allowed.
+            val bytes = ByteArrayOutputStream()
+            val part = ByteArray(64 * 1024)
+            while (bytes.size() <= PickedFile.MAX_SIZE) {
+                val count = stream.read(part)
+                if (count < 0) break
+                bytes.write(part, 0, count)
+            }
+            if (bytes.size() > PickedFile.MAX_SIZE) null else bytes.toByteArray().decodeToString(throwOnInvalidSequence = true)
+        }
+    } catch (e: Exception) {
+        // Whatever the other app throws, and a text that isn't UTF-8.
+        Log.w("Inspectra", "Can't read the file", e)
+        null
+    }
+    return PickedFile(name ?: uri.lastPathSegment ?: "File", text)
+}

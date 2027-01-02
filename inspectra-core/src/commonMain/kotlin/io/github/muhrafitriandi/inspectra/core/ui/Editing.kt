@@ -114,6 +114,25 @@ public fun ToolSwitch(
     )
 }
 
+/** A setting: what it does stands under its name. */
+@InternalInspectraApi
+@Composable
+public fun SwitchRow(
+    title: String,
+    note: String,
+    isOn: Boolean,
+    onSwitch: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = InspectraTheme.strong)
+            Text(note, color = InspectraTheme.colors.muted, style = InspectraTheme.small)
+        }
+        ToolSwitch(isOn, onSwitch, title)
+    }
+}
+
 /** A part that is closed until someone needs it. */
 @InternalInspectraApi
 @Composable

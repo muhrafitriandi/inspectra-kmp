@@ -58,10 +58,17 @@ internal data class DetailView(
     val closed: Set<String> = emptySet(),
 )
 
-/** @param isSearching then everything is open, or a find could hide in a closed part. */
-internal fun NetworkCall.detailRows(view: DetailView, isSearching: Boolean = false): List<DetailRow> = buildList {
+/**
+ * @param isSearching then everything is open, or a find could hide in a closed part.
+ * @param facts about the call that it doesn't know itself, such as where it is saved.
+ */
+internal fun NetworkCall.detailRows(
+    view: DetailView,
+    isSearching: Boolean = false,
+    facts: List<Pair<String, String>> = emptyList(),
+): List<DetailRow> = buildList {
     CallPart.entries.forEach { part ->
-        val pairs = if (part == CallPart.General) general() else pairsOf(part)
+        val pairs = if (part == CallPart.General) general() + facts else pairsOf(part)
         val body = bodyOf(part)
         val note = when {
             part == CallPart.General -> ""
