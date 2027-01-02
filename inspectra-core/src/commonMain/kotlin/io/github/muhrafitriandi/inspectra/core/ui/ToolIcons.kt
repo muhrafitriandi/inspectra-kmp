@@ -1,0 +1,40 @@
+package io.github.muhrafitriandi.inspectra.core.ui
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.unit.dp
+import io.github.muhrafitriandi.inspectra.core.InternalInspectraApi
+
+/** Drawn with one line of the same width. A library of icons would be a large dependency for so few. */
+@InternalInspectraApi
+public object ToolIcons {
+    public val Back: ImageVector = icon("M15 5l-7 7 7 7")
+    public val Close: ImageVector = icon("M6 6l12 12M18 6L6 18")
+    public val Down: ImageVector = icon("M6 9l6 6 6-6")
+    public val Up: ImageVector = icon("M6 15l6-6 6 6")
+    public val Forward: ImageVector = icon("M9 6l6 6-6 6")
+    public val Search: ImageVector = icon("M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5")
+    public val Copy: ImageVector = icon("M8 8h12v12H8zM16 8V4H4v12h4")
+    public val More: ImageVector = icon("M12 5.5v.01M12 12v.01M12 18.5v.01", width = 3f)
+    public val Check: ImageVector = icon("M5 12.5l4.5 4.5L19 7", width = 3f)
+    public val Pause: ImageVector = icon("M8 5v14M16 5v14")
+    public val Play: ImageVector = icon("M8 5l11 7-11 7z")
+    public val Trash: ImageVector = icon("M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13")
+    public val Settings: ImageVector = icon("M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4")
+    public val Network: ImageVector = icon("M4 8h13l-3-3M20 16H7l3 3")
+    public val Mock: ImageVector = icon("M5 4h14v16H5zM9 9h6M9 13h6")
+    public val Braces: ImageVector = icon("M9 4H8a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h1M15 4h1a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-1")
+
+    private fun icon(path: String, width: Float = 1.8f) = ImageVector.Builder(defaultWidth = 20.dp, defaultHeight = 20.dp, viewportWidth = 24f, viewportHeight = 24f)
+        .addPath(
+            addPathNodes(path),
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = width,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ).build()
+}

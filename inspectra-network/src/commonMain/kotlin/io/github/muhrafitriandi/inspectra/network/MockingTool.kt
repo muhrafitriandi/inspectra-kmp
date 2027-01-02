@@ -5,11 +5,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.muhrafitriandi.inspectra.core.InspectraTool
 import io.github.muhrafitriandi.inspectra.core.InternalInspectraApi
+import io.github.muhrafitriandi.inspectra.core.Tone
 import io.github.muhrafitriandi.inspectra.core.ToolBackHandler
 import io.github.muhrafitriandi.inspectra.core.ToolRisk
+import io.github.muhrafitriandi.inspectra.core.ToolStatus
 import io.github.muhrafitriandi.inspectra.core.ToolStorage
+import io.github.muhrafitriandi.inspectra.core.ui.ToolIcons
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -37,11 +41,15 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
     override val title: String get() = "Mocking"
     override val risk: ToolRisk get() = ToolRisk.Simulate
 
+    override val icon: ImageVector get() = ToolIcons.Mock
+
     private val worker = CoroutineScope(SupervisorJob() + dispatcher + CoroutineExceptionHandler { _, _ -> })
     private val storage = MutableStateFlow<ToolStorage?>(null)
     private val saved = MutableStateFlow<List<Mock>?>(null)
     private val note = MutableStateFlow<String?>(null)
     override val buttonNote: StateFlow<String?> get() = note
+    private val currentStatus = MutableStateFlow<ToolStatus?>(null)
+    override val status: StateFlow<ToolStatus?> get() = currentStatus
 
     /** The newest first, which is also the order in which they are tried. Null until they are read from the device. */
     internal val mocks: StateFlow<List<Mock>?> get() = saved
@@ -54,7 +62,7 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
             // Without readable mocks the app still has to work, so it starts with none.
             val read = runCatching { storage.read()?.let { Format.decodeFromString<List<Mock>>(it) } }.getOrNull()
             saved.compareAndSet(null, read.orEmpty())
-            updateNote()
+            updateStatus()
         }
     }
 
@@ -79,7 +87,7 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
     internal fun newId(): Long = (saved.value.orEmpty().maxOfOrNull { it.id } ?: 0) + 1
 
     /** Switches every mock off, so that the app talks to its server again. The mocks themselves stay. */
-    override fun clear(): Unit = change { mocks -> mocks.map { it.copy(isOn = false) } }
+    internal fun allOff() = change { mocks -> mocks.map { it.copy(isOn = false) } }
 
     private fun change(action: (List<Mock>) -> List<Mock>) {
         if (!isStarted) return
@@ -89,12 +97,19 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
             return
         }
         saved.update { action(it.orEmpty()) }
-        updateNote()
+        updateStatus()
         worker.launch { storage.value?.write(Format.encodeToString(saved.value.orEmpty())) }
     }
 
-    private fun updateNote() {
-        note.value = if (saved.value.orEmpty().any { it.isOn }) "MOCK" else null
+    private fun updateStatus() {
+        val mocks = saved.value.orEmpty()
+        val on = mocks.count { it.isOn }
+        note.value = if (on > 0) "MOCK" else null
+        currentStatus.value = when {
+            on > 0 -> ToolStatus("${counted(on, "mock")} on", Tone.Active)
+            mocks.isEmpty() -> ToolStatus("No mocks yet")
+            else -> ToolStatus("${counted(mocks.size, "mock")}, all off")
+        }
     }
 
     private var form by mutableStateOf<MockForm?>(null)
@@ -124,6 +139,7 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
                     onNew = { form = MockForm(Mock(newId(), url = ""), isNew = true) },
                     onOpen = { form = MockForm(it) },
                     onSwitch = { save(it.copy(isOn = !it.isOn)) },
+                    onAllOff = ::allOff,
                 )
             }
         }

@@ -43,7 +43,7 @@ The look and the flows were explored in a clickable prototype, whose direction i
 
 ## 4. Structure
 
-No new module. `inspectra` keeps the shell, `inspectra-network` gets collections, compare and the editors, and `inspectra-core` gets three small additions.
+No new module. `inspectra` keeps the shell, `inspectra-network` gets collections, compare and the editors, and `inspectra-core` gets three small additions and the parts that all screens share (`core/ui`).
 
 ### Changes to the tool contract
 
@@ -56,7 +56,9 @@ interface InspectraTool {
 }
 
 /** What the shell offers to a tool's screens. Replaces LocalToolBack. */
-interface ToolHost {
+class ToolHost {
+    /** The hub stands beside the tool. */
+    val isWide: Boolean
     fun open(toolId: String)
     fun message(text: String, undo: (() -> Unit)? = null)
     suspend fun share(content: SharedContent)
@@ -198,7 +200,7 @@ Compares address, query, headers and bodies of both calls, plus status, time and
 | Button returns "when the app is opened again" | When the first screen is created without saved state and no other screen is alive | When the app starts again |
 | Hold | Long press, and the same actions for TalkBack | Long press, and the same actions for VoiceOver |
 
-**About the hide button bug:** "Hide button until restart" lives in memory, and Android usually keeps the process after the app is swiped away. That explains why the button stayed hidden, but it was only read in the code, not confirmed on a phone. The Android rule above doesn't depend on the process. Step 1 starts with a test that shows the bug.
+**About the hide button bug:** "Hide button until restart" lives in memory, and Android usually keeps the process after the app is swiped away. That explains why the button stayed hidden, but it was only read in the code, not confirmed on a phone. The Android rule above doesn't depend on the process, and a test opens the app twice in one process.
 
 ### To prove before building on it
 

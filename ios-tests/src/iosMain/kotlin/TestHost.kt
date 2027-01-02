@@ -8,6 +8,9 @@ import androidx.compose.ui.window.ComposeUIViewController
 import io.github.muhrafitriandi.inspectra.Inspectra
 import io.github.muhrafitriandi.inspectra.core.InspectraTool
 import io.github.muhrafitriandi.inspectra.core.ToolRisk
+import io.github.muhrafitriandi.inspectra.core.ToolStatus
+import io.github.muhrafitriandi.inspectra.core.ui.ScreenBar
+import io.github.muhrafitriandi.inspectra.core.ui.ToolIcons
 import io.github.muhrafitriandi.inspectra.start
 import kotlinx.coroutines.flow.MutableStateFlow
 import platform.Foundation.NSProcessInfo
@@ -28,14 +31,18 @@ fun composeViewController(): UIViewController = ComposeUIViewController(configur
 private object TestTool : InspectraTool {
     override val id = "test"
     override val title = "Test tool"
+    override val icon = ToolIcons.Network
     override val risk = ToolRisk.Observe
     override val buttonNote = MutableStateFlow<String?>(null)
+    override val status = MutableStateFlow<ToolStatus?>(null)
 
     @Composable
     override fun Content() = Column {
+        ScreenBar(title, isFirst = true)
         Text("Tool content")
-        Button({ buttonNote.value = "MOCK" }) { Text("Simulate") }
+        Button({
+            buttonNote.value = "MOCK"
+            status.value = ToolStatus("3 calls", problems = 2)
+        }) { Text("Simulate") }
     }
-
-    override fun clear() = Unit
 }

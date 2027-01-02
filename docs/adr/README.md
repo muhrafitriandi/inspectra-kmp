@@ -13,5 +13,6 @@ Records 0001 to 0004 answer the questions of Phase 0. All its proofs passed toge
 | [0007](0007-mocking.md) | How do mocks work? | They answer in the adapters, are saved on the device, and show on the button |
 | [0008](0008-simple-integration.md) | How does an app add Inspectra? | One dependency for debug, a no-op for release, and one `inspect()` |
 | [0009](0009-maven-central.md) | How do apps get it? | From Maven Central, published by the Release workflow |
+| [0010](0010-hub.md) | What does the panel open on, and when does a hidden button come back? | A hub with live lines. When the app is opened again |
 
 Nothing ran on a real device yet: [the checklist](../IPHONE-CHECK.md). The throwaway code of Phase 0 is in the history, under [`spikes/` at `d3a5e6c`](https://github.com/muhrafitriandi/inspectra-kmp/tree/d3a5e6c/spikes).

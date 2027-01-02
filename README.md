@@ -11,8 +11,8 @@ A library that adds an in-app toolbox for developers and testers of Kotlin Multi
 
 | Folder | What it is |
 | --- | --- |
-| `inspectra-core` | What a tool needs: the contract and redaction |
-| `inspectra` | The floating button and the panel |
+| `inspectra-core` | What a tool needs: the contract, redaction and the parts its screens are made of |
+| `inspectra` | The floating button and the panel with its hub |
 | `inspectra-network` | The network inspector and API mocking, with their screens |
 | `inspectra-ktor`, `inspectra-okhttp` | What an app adds to debug builds. OkHttp is for Android only |
 | `inspectra-ktor-no-op`, `inspectra-okhttp-no-op` | What an app adds to release builds: the same function, empty |

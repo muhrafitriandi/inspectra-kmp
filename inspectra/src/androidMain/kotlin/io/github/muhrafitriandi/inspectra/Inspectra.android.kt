@@ -11,6 +11,7 @@ import android.os.Looper
 import android.util.Log
 import io.github.muhrafitriandi.inspectra.core.InspectraTool
 import io.github.muhrafitriandi.inspectra.core.InternalInspectraApi
+import kotlinx.coroutines.MainScope
 
 /**
  * Dialogs are windows of their own and cover the button. For that case, and for when the button is hidden, the app's icon gets an
@@ -20,12 +21,15 @@ import io.github.muhrafitriandi.inspectra.core.InternalInspectraApi
 public actual fun Inspectra.start(tools: List<InspectraTool>): Boolean {
     val button = InspectraProvider.button ?: return false
     val application = button.application
-    val session = Session(tools, open = { application.startActivity(panelIntent(application)) })
+    val switch = ButtonSwitch(button.store.isOff, MainScope(), keepOff = { button.store.isOff = it })
+    val session = Session(tools, appLabel(application), switch, open = { application.startActivity(panelIntent(application)) })
     if (begin(session)) {
         onMainThread {
             session.startTools { AndroidToolStorage(application, it) }
-            button.attach()
-            addShortcut(application)
+            switch.canBeOff = addShortcut(application)
+            // Turned off in a version that had the shortcut.
+            if (!switch.canBeOff) switch.choose(ButtonChoice.Shown)
+            button.watch(session)
         }
     }
     return true
@@ -40,21 +44,30 @@ private fun panelIntent(context: Context) = Intent(Intent.ACTION_VIEW)
     .setClass(context, PanelActivity::class.java)
     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
-private fun addShortcut(context: Context) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return
-    val manager = context.getSystemService(ShortcutManager::class.java) ?: return
+/** Such as "Kopi Kita 4.12.0". */
+private fun appLabel(context: Context): String {
+    val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    return listOfNotNull(context.applicationInfo.loadLabel(context.packageManager), version).joinToString(" ")
+}
+
+/** Whether the app's icon has the shortcut now. */
+private fun addShortcut(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return false
+    val manager = context.getSystemService(ShortcutManager::class.java) ?: return false
     val shortcut = ShortcutInfo.Builder(context, "inspectra")
         .setShortLabel("Inspectra")
         .setIcon(Icon.createWithResource(context, android.R.drawable.ic_menu_manage))
         .setIntent(panelIntent(context))
         .build()
-    try {
+    return try {
         manager.addDynamicShortcuts(listOf(shortcut))
     } catch (e: IllegalArgumentException) {
         // The app uses up all the shortcuts a launcher allows. The button still works.
         Log.w("Inspectra", "No room for the Inspectra shortcut", e)
+        false
     } catch (e: IllegalStateException) {
         // The device is still locked after a restart.
         Log.w("Inspectra", "Can't add the Inspectra shortcut now", e)
+        false
     }
 }

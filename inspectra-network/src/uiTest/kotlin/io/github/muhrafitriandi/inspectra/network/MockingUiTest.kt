@@ -1,7 +1,6 @@
 package io.github.muhrafitriandi.inspectra.network
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -13,9 +12,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runComposeUiTest
-import io.github.muhrafitriandi.inspectra.core.LocalToolBack
-import io.github.muhrafitriandi.inspectra.core.ToolBack
+import io.github.muhrafitriandi.inspectra.core.ToolHost
 import io.github.muhrafitriandi.inspectra.core.ToolStorage
+import io.github.muhrafitriandi.inspectra.core.ui.ToolFrame
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -24,7 +23,7 @@ import kotlin.test.assertTrue
 class MockingUiTest {
     private val mocking = MockingTool()
     private val network = NetworkTool(mocking)
-    private val back = ToolBack()
+    private val host = ToolHost(close = {}, leave = {})
 
     private fun start() = mocking.start(
         object : ToolStorage {
@@ -34,7 +33,7 @@ class MockingUiTest {
         },
     )
 
-    private fun ComposeUiTest.show(content: @Composable () -> Unit) = setContent { CompositionLocalProvider(LocalToolBack provides back, content = content) }
+    private fun ComposeUiTest.show(content: @Composable () -> Unit) = setContent { ToolFrame(host, content) }
 
     private fun ComposeUiTest.waitFor(text: String) = waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
 
@@ -48,7 +47,7 @@ class MockingUiTest {
         }
         waitUntil(timeoutMillis = 10_000) { network.calls.value.singleOrNull()?.outcome == Outcome.Done }
         show { network.Content() }
-        onNodeWithText("/users", substring = true).performClick()
+        onNodeWithText("/users?page=1").performClick()
     }
 
     @Test
@@ -84,7 +83,8 @@ class MockingUiTest {
         waitFor("*/users")
         onNodeWithText("*/users").performClick()
         type("URL", "*/other")
-        assertTrue(back.handle())
+        assertTrue(host.canGoBack)
+        host.back()
         waitFor("*/users")
         onNodeWithText("New mock").assertIsDisplayed()
     }
@@ -107,11 +107,11 @@ class MockingUiTest {
     fun turns_a_call_into_a_mock() = runComposeUiTest {
         start()
         openCall()
-        onNodeWithText("Mock this call").performClick()
+        onNodeWithText("Mock").performClick()
         onNodeWithText("Masked values", substring = true).assertExists()
         type("Status", "503")
         onNodeWithText("Save").performClick()
-        onNodeWithText("Mock this call").assertIsDisplayed()
+        onNodeWithText("Mock").assertIsDisplayed()
         val mock = mocking.mocks.value?.single()
         assertEquals("https://a.b/users", mock?.url)
         assertEquals(503, mock?.answer?.status)
@@ -122,7 +122,7 @@ class MockingUiTest {
     fun does_not_offer_what_would_do_nothing() = runComposeUiTest {
         openCall()
         onNodeWithText("Copy as cURL").assertIsDisplayed()
-        onNodeWithText("Mock this call").assertDoesNotExist()
+        onNodeWithText("Mock").assertDoesNotExist()
     }
 
     @Test
@@ -130,6 +130,6 @@ class MockingUiTest {
         network.record("GET", "https://a.b/users", emptyList(), ByteArray(0), isMocked = true)
         waitUntil(timeoutMillis = 10_000) { network.calls.value.isNotEmpty() }
         show { network.Content() }
-        onNodeWithText("Mocked", substring = true).assertIsDisplayed()
+        onNodeWithText("mock").assertIsDisplayed()
     }
 }

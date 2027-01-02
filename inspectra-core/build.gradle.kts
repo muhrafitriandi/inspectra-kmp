@@ -18,10 +18,13 @@ kotlin {
     iosSimulatorArm64()
     sourceSets {
         commonMain.dependencies {
-            // Part of the tool contract: a tool draws itself, and an environment has a colour.
+            // Part of the tool contract: a tool draws itself.
             api(libs.compose.runtime)
             api(libs.compose.ui)
             api(libs.coroutines.core)
+            // For the parts that every screen is made of.
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.material3)
             implementation(libs.serialization.json)
         }
         commonTest.dependencies {

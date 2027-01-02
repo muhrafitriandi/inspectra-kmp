@@ -1,13 +1,14 @@
 package io.github.muhrafitriandi.inspectra
 
-import androidx.compose.ui.graphics.Color
 import io.github.muhrafitriandi.inspectra.core.InspectraTool
 import io.github.muhrafitriandi.inspectra.core.InternalInspectraApi
 import io.github.muhrafitriandi.inspectra.core.ToolStorage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 /** The toolbox: a floating button that opens a panel with tools. The adapters' `inspect()` starts it. */
 @InternalInspectraApi
@@ -36,28 +37,52 @@ public expect fun Inspectra.start(tools: List<InspectraTool>): Boolean
 /** What is in the toolbox, and what the platform needs to act on it. */
 internal class Session(
     val tools: List<InspectraTool>,
+    /** The app's name and version, for the top of the hub. */
+    val app: String,
+    val button: ButtonSwitch,
     val open: () -> Unit,
 ) {
-    /** The panel can turn it off until the app restarts. */
-    var showButton: Boolean = true
-
-    /** What the button says besides its name. */
-    val buttonNote: Flow<String?>
-        get() {
-            val notes = tools.mapNotNull { it.buttonNote }
-            return if (notes.isEmpty()) flowOf(null) else combine(notes) { it.firstNotNullOfOrNull { note -> note } }
-        }
+    val buttonState: Flow<ButtonState> = combine(
+        tools.mapNotNull { it.buttonNote }.latest().map { notes -> notes.firstNotNullOfOrNull { it } },
+        tools.mapNotNull { it.status }.latest().map { all -> all.sumOf { it?.problems ?: 0 } },
+        ::ButtonState,
+    ).distinctUntilChanged()
 
     fun startTools(storage: (toolId: String) -> ToolStorage) {
         tools.forEach { it.start(storage(it.id)) }
     }
+
+    /** What someone made or saved stays. */
+    fun clearRecorded() = tools.forEach { it.clear() }
 }
 
-/** What the button says, and what a screen reader says for it. */
-internal fun buttonText(note: String?): String = if (note == null) "</>" else "</>\n$note"
+/** `combine` of nothing never says anything. */
+private inline fun <reified T> List<Flow<T>>.latest(): Flow<List<T>> = if (isEmpty()) flowOf(emptyList()) else combine(this) { it.toList() }
 
-internal fun buttonDescription(note: String?): String = listOfNotNull("Open Inspectra", note).joinToString(", ")
+/** What the button shows besides its icon. */
+internal data class ButtonState(
+    val note: String? = null,
+    val problems: Int = 0,
+) {
+    /** Null without problems. There is no room for three digits. */
+    val badge: String? get() = if (problems == 0) {
+        null
+    } else if (problems > 99) {
+        "99+"
+    } else {
+        "$problems"
+    }
 
-/** Of the button and the panel's header. */
-internal val InspectraColor: Color = Color(0xFF303F9F)
-internal val OnInspectraColor: Color = Color.White
+    /** For a screen reader. */
+    val description: String
+        get() {
+            val problems = if (problems == 0) {
+                null
+            } else if (problems == 1) {
+                "1 problem"
+            } else {
+                "$problems problems"
+            }
+            return listOfNotNull("Open Inspectra", note, problems).joinToString(", ")
+        }
+}

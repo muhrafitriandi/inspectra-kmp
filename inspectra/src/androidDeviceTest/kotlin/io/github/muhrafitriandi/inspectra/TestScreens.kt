@@ -26,6 +26,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.github.muhrafitriandi.inspectra.core.InspectraTool
 import io.github.muhrafitriandi.inspectra.core.ToolRisk
+import io.github.muhrafitriandi.inspectra.core.ToolStatus
+import io.github.muhrafitriandi.inspectra.core.ui.ScreenBar
+import io.github.muhrafitriandi.inspectra.core.ui.ToolIcons
 import kotlinx.coroutines.flow.MutableStateFlow
 import android.widget.Button as ViewButton
 
@@ -64,13 +67,16 @@ class PlainActivity : Activity() {
 internal object TestTool : InspectraTool {
     override val id = "test"
     override val title = "Test tool"
+    override val icon = ToolIcons.Network
     override val risk = ToolRisk.Observe
     override val buttonNote = MutableStateFlow<String?>(null)
+    override val status = MutableStateFlow<ToolStatus?>(null)
 
     @Composable
-    override fun Content() = Text("Tool content")
-
-    override fun clear() = Unit
+    override fun Content() = Column {
+        ScreenBar(title, isFirst = true)
+        Text("Tool content")
+    }
 }
 
 @Composable
