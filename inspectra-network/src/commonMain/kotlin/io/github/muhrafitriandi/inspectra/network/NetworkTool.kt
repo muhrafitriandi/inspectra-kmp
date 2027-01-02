@@ -27,6 +27,16 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+/**
+ * Two calls in the same moment still have an order. Android 7 counts only milliseconds, which is long enough for several calls.
+ *
+ * @param last when the call before this one started. Much later than this one when someone has set the clock back.
+ */
+internal fun Instant.after(last: Instant?): Instant = if (last != null && last >= this && last - this < 1.seconds) last + 1.nanoseconds else this
 
 /**
  * Shows the app's network calls. An adapter feeds it, such as `inspect()` for a Ktor client.
@@ -123,7 +133,8 @@ public class NetworkTool internal constructor(
         worker.launch {
             id = ++lastId
             val requestBody = masking.body(maskedHeaders, kept, bodySize, limits.body)
-            val call = NetworkCall(id, method, maskedUrl, startedAt, maskedHeaders, requestBody, isMocked = mock != null, playedFrom = mock?.playedFrom)
+            val moment = startedAt.after(log.value.firstOrNull()?.startedAt)
+            val call = NetworkCall(id, method, maskedUrl, moment, maskedHeaders, requestBody, isMocked = mock != null, playedFrom = mock?.playedFrom)
             log.value = (listOf(call) + log.value).withinLimits()
         }
         return CallRecording(limits.body, masking) { change ->

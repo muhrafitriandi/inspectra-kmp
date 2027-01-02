@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
@@ -44,6 +45,9 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
     private val worker = CoroutineScope(SupervisorJob() + dispatcher + CoroutineExceptionHandler { _, _ -> })
     private val storage = MutableStateFlow<ToolStorage?>(null)
     private val saved = MutableStateFlow<List<Mock>?>(null)
+
+    /** What was changed before the mocks were read, in order. Null once they are. */
+    private val early = MutableStateFlow<List<(List<Mock>) -> List<Mock>>?>(emptyList())
     private val note = MutableStateFlow<String?>(null)
     override val buttonNote: StateFlow<String?> get() = note
     private val currentStatus = MutableStateFlow<ToolStatus?>(null)
@@ -75,8 +79,16 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
         worker.launch {
             // Without readable mocks the app still has to work, so it starts with none.
             val read = runCatching { storage.read(NAME)?.let { Format.decodeFromString<List<Mock>>(it) } }.getOrNull()
-            saved.compareAndSet(null, read.orEmpty())
-            updateStatus()
+            while (true) {
+                val changes = early.value ?: break
+                saved.value = changes.fold(read.orEmpty()) { mocks, change -> change(mocks) }
+                // Another one can come in meanwhile.
+                if (early.compareAndSet(changes, null)) {
+                    // A file that can't be read stays as it is until someone changes something.
+                    if (changes.isEmpty()) updateStatus() else changed()
+                    break
+                }
+            }
         }
     }
 
@@ -133,12 +145,13 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
 
     private fun change(action: (List<Mock>) -> List<Mock>) {
         if (!isStarted) return
-        if (saved.value == null) {
-            // Still being read on the worker, which does one thing at a time: this comes right after.
-            worker.launch { change(action) }
-            return
-        }
+        // Not applied before the mocks are read, and never ahead of an earlier change.
+        if (early.updateAndGet { it?.plus(action) } != null) return
         saved.update { action(it.orEmpty()) }
+        changed()
+    }
+
+    private fun changed() {
         updateStatus()
         worker.launch {
             storage.value?.write(NAME, Format.encodeToString(saved.value.orEmpty()))
