@@ -67,7 +67,7 @@ internal class SceneOverlay(
             rootViewController = ComposeUIViewController(
                 // Compose wants an Info.plist key that an app without Compose has no reason to set.
                 configure = { enforceStrictPlistSanityCheck = false },
-            ) { Panel(session, onClose = ::close) }
+            ) { Panel(session, onClose = ::close, onShare = { panel?.rootViewController?.share(it) }) }
             makeKeyAndVisible()
         }
         place()

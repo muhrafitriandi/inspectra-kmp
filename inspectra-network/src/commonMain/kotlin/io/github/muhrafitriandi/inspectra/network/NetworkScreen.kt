@@ -1,7 +1,7 @@
 package io.github.muhrafitriandi.inspectra.network
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -36,8 +38,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -50,9 +55,12 @@ import androidx.compose.ui.unit.sp
 import io.github.muhrafitriandi.inspectra.core.LocalToolHost
 import io.github.muhrafitriandi.inspectra.core.Tone
 import io.github.muhrafitriandi.inspectra.core.ToolBackHandler
+import io.github.muhrafitriandi.inspectra.core.ui.ActionBar
+import io.github.muhrafitriandi.inspectra.core.ui.BarAction
 import io.github.muhrafitriandi.inspectra.core.ui.EmptyNote
 import io.github.muhrafitriandi.inspectra.core.ui.FilterMenu
 import io.github.muhrafitriandi.inspectra.core.ui.FilterOption
+import io.github.muhrafitriandi.inspectra.core.ui.IconAction
 import io.github.muhrafitriandi.inspectra.core.ui.InspectraTheme
 import io.github.muhrafitriandi.inspectra.core.ui.MenuAction
 import io.github.muhrafitriandi.inspectra.core.ui.MoreMenu
@@ -60,6 +68,7 @@ import io.github.muhrafitriandi.inspectra.core.ui.ScreenBar
 import io.github.muhrafitriandi.inspectra.core.ui.SearchField
 import io.github.muhrafitriandi.inspectra.core.ui.Tag
 import io.github.muhrafitriandi.inspectra.core.ui.TextAction
+import io.github.muhrafitriandi.inspectra.core.ui.Tick
 import io.github.muhrafitriandi.inspectra.core.ui.ToolButton
 import io.github.muhrafitriandi.inspectra.core.ui.ToolIcons
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +90,8 @@ internal fun NetworkScreen(
     mocking: MockingTool?,
     form: MockForm?,
     onForm: (MockForm?) -> Unit,
+    onShare: (ShareForm) -> Unit,
+    onReport: (NetworkCall) -> Unit,
 ) {
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     var filter by rememberSaveable(stateSaver = CallFilter.Saver) { mutableStateOf(CallFilter()) }
@@ -93,15 +104,16 @@ internal fun NetworkScreen(
     }
     if (open != null) ToolBackHandler { openId = null }
     val onMock = mocking?.let { { call: NetworkCall -> onForm(call.toMockForm(it.newId())) } }
-    val list = @Composable { CallList(calls, filter, { filter = it }, recording, listState, openId, onOpen = { openId = it.id }) }
+    val list = @Composable { CallList(calls, filter, { filter = it }, recording, mocking, listState, openId, onShare, onOpen = { openId = it.id }) }
+    val details = @Composable { call: NetworkCall -> CallDetails(call, onMock, onShare, onReport) }
     if (LocalToolHost.current.isWide) {
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.width(320.dp).fillMaxHeight()) { list() }
             VerticalDivider(color = InspectraTheme.colors.line)
-            Box(Modifier.weight(1f).fillMaxHeight()) { if (open != null) CallDetails(open, onMock) else EmptyNote("Pick a call to see it here.") }
+            Box(Modifier.weight(1f).fillMaxHeight()) { if (open != null) details(open) else EmptyNote("Pick a call to see it here.") }
         }
     } else if (open != null) {
-        CallDetails(open, onMock)
+        details(open)
     } else {
         list()
     }
@@ -113,34 +125,137 @@ private fun CallList(
     filter: CallFilter,
     onFilter: (CallFilter) -> Unit,
     recording: RecordingActions,
+    mocking: MockingTool?,
     listState: LazyListState,
     openId: Long?,
+    onShare: (ShareForm) -> Unit,
     onOpen: (NetworkCall) -> Unit,
 ) {
+    // Null while nobody selects.
+    var selected by rememberSaveable { mutableStateOf<List<Long>?>(null) }
+    val found = findCalls(calls, filter)
     Column(Modifier.fillMaxSize()) {
-        ScreenBar("Network", isFirst = true) {
-            if (recording.isPaused) Text("Paused", color = InspectraTheme.colors.of(Tone.Warning), style = InspectraTheme.label)
-            MoreMenu(
-                listOf(
-                    if (recording.isPaused) MenuAction(ToolIcons.Play, "Record again", recording.onPause) else MenuAction(ToolIcons.Pause, "Pause recording", recording.onPause),
-                    MenuAction(ToolIcons.Trash, "Clear the calls", recording.onClear),
-                ),
-            )
+        val chosen = selected
+        if (chosen == null) {
+            ListBar(calls, found, recording, onShare, onSelect = { selected = emptyList() })
+        } else {
+            ToolBackHandler { selected = null }
+            SelectionBar(chosen.size) { selected = null }
         }
         if (calls.isEmpty()) {
             EmptyNote("No calls yet. They show up here as the app makes them.")
             return
         }
-        val found = findCalls(calls, filter)
         Filters(calls, filter, onFilter, found.size)
+        if (chosen != null) AllShown(found, chosen) { selected = it }
         HorizontalDivider(color = InspectraTheme.colors.line)
         if (found.isEmpty()) EmptyNote("No call matches.") { ToolButton("Clear search and filters", { onFilter(CallFilter()) }) }
         // New calls come in at the top: stay there, but don't move someone who is reading further down.
         LaunchedEffect(found.firstOrNull()?.call?.id) { if (listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0) }
         // With one server, its name on every row would say nothing.
         val showHost = remember(calls) { calls.distinctBy { it.address.host }.size > 1 }
-        LazyColumn(Modifier.fillMaxSize(), listState) {
-            items(found, key = { it.call.id }) { CallRow(it, filter.query.trim(), showHost, isOpen = it.call.id == openId, onClick = { onOpen(it.call) }) }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), listState) {
+            items(found, key = { it.call.id }) { row ->
+                val id = row.call.id
+                CallRow(
+                    row,
+                    filter.query.trim(),
+                    showHost,
+                    isOpen = chosen == null && id == openId,
+                    isTicked = chosen?.contains(id),
+                    onHold = { if (chosen == null) selected = listOf(id) },
+                    onClick = { if (chosen == null) onOpen(row.call) else selected = if (id in chosen) chosen - id else chosen + id },
+                )
+            }
+        }
+        if (chosen != null) SelectionActions(calls.filter { it.id in chosen }, mocking, onShare, onDone = { selected = null })
+    }
+}
+
+@Composable
+private fun ListBar(
+    calls: List<NetworkCall>,
+    found: List<Found>,
+    recording: RecordingActions,
+    onShare: (ShareForm) -> Unit,
+    onSelect: () -> Unit,
+) = ScreenBar("Network", isFirst = true) {
+    if (recording.isPaused) Text("Paused", color = InspectraTheme.colors.of(Tone.Warning), style = InspectraTheme.label)
+    val select = MenuAction(ToolIcons.Select, "Select calls", onSelect)
+    if (calls.isNotEmpty()) {
+        val title = if (found.size == calls.size) "Share ${if (calls.size == 1) "the call" else "all ${calls.size} calls"}" else "Share the ${found.size} of ${calls.size} shown"
+        val share = MenuAction(ToolIcons.Share, title) { onShare(ShareForm(found.map { it.call }, "Recorded calls")) }
+        MoreMenu(if (found.isEmpty()) listOf(select) else listOf(share, select), ToolIcons.Share, "Share calls")
+    }
+    MoreMenu(
+        listOfNotNull(
+            select.takeIf { calls.isNotEmpty() },
+            if (recording.isPaused) MenuAction(ToolIcons.Play, "Record again", recording.onPause) else MenuAction(ToolIcons.Pause, "Pause recording", recording.onPause),
+            MenuAction(ToolIcons.Trash, "Clear the calls", recording.onClear),
+        ),
+    )
+}
+
+@Composable
+private fun SelectionBar(count: Int, onDone: () -> Unit) = Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    IconAction(ToolIcons.Close, "Stop selecting", onDone)
+    Text(
+        if (count == 0) "Select calls" else "$count selected",
+        Modifier.padding(start = 4.dp).semantics {
+            heading()
+            liveRegion = LiveRegionMode.Polite
+        },
+        style = InspectraTheme.title,
+    )
+}
+
+/** Ticks everything that the search and the filters let through. What was ticked before stays. */
+@Composable
+private fun AllShown(
+    found: List<Found>,
+    selected: List<Long>,
+    onSelect: (List<Long>) -> Unit,
+) {
+    val shown = found.map { it.call.id }
+    val isAll = shown.isNotEmpty() && selected.containsAll(shown)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(isAll, role = Role.Checkbox) { onSelect(if (it) (selected + shown).distinct() else selected - shown.toSet()) }
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Tick(isAll)
+        Text("All ${shown.size} shown", style = InspectraTheme.label)
+        val others = selected.count { it !in shown }
+        if (others > 0) Text("$others more selected outside this search", color = InspectraTheme.colors.muted, style = InspectraTheme.small)
+    }
+}
+
+@Composable
+private fun SelectionActions(
+    selected: List<NetworkCall>,
+    mocking: MockingTool?,
+    onShare: (ShareForm) -> Unit,
+    onDone: () -> Unit,
+) {
+    val host = LocalToolHost.current
+
+    fun act(action: () -> Unit): () -> Unit = { if (selected.isEmpty()) host.message("Pick at least one call") else action() }
+    ActionBar {
+        BarAction(ToolIcons.Share, "Share", act { onShare(ShareForm(selected, "Selected calls")) })
+        if (mocking != null) {
+            BarAction(
+                ToolIcons.Mock,
+                "Mock",
+                act {
+                    val made = mocking.mock(selected)
+                    onDone()
+                    host.message(if (made.isEmpty()) "These calls are still running" else "${counted(made.size, "mock")} on") { made.forEach { mocking.delete(it.id) } }
+                },
+            )
         }
     }
 }
@@ -201,6 +316,8 @@ internal fun CallRow(
     showHost: Boolean,
     isOpen: Boolean,
     inset: Dp = 16.dp,
+    isTicked: Boolean? = null,
+    onHold: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val colors = InspectraTheme.colors
@@ -212,10 +329,16 @@ internal fun CallRow(
         Modifier
             .fillMaxWidth()
             .background(if (isOpen) colors.surface else Color.Transparent)
-            .clickable(role = Role.Button, onClick = onClick)
+            .combinedClickable(
+                role = if (isTicked == null) Role.Button else Role.Checkbox,
+                onLongClickLabel = "Select",
+                onLongClick = onHold,
+                onClick = onClick,
+            ).semantics { if (isTicked != null) toggleableState = ToggleableState(isTicked) }
             .padding(start = inset, end = inset, top = 10.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            isTicked?.let { Tick(it) }
             Text(call.code, Modifier.width(column), color, maxLines = 1, style = InspectraTheme.code.copy(fontWeight = FontWeight.Bold))
             Text(call.method, Modifier.width(column), colors.muted, maxLines = 1, style = InspectraTheme.code)
             Column(Modifier.weight(1f)) {

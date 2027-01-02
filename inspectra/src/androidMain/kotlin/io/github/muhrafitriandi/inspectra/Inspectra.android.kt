@@ -12,6 +12,7 @@ import android.util.Log
 import io.github.muhrafitriandi.inspectra.core.InspectraTool
 import io.github.muhrafitriandi.inspectra.core.InternalInspectraApi
 import kotlinx.coroutines.MainScope
+import kotlin.concurrent.thread
 
 /**
  * Dialogs are windows of their own and cover the button. For that case, and for when the button is hidden, the app's icon gets an
@@ -22,8 +23,10 @@ public actual fun Inspectra.start(tools: List<InspectraTool>): Boolean {
     val button = InspectraProvider.button ?: return false
     val application = button.application
     val switch = ButtonSwitch(button.store.isOff, MainScope(), keepOff = { button.store.isOff = it })
-    val session = Session(tools, appLabel(application), switch, open = { application.startActivity(panelIntent(application)) })
+    val session = Session(tools, appLabel(application), phoneLabel(), switch, open = { application.startActivity(panelIntent(application)) })
     if (begin(session)) {
+        // What was shared has long arrived. Not on the main thread, which starts the app.
+        thread { sharedFolder(application).deleteRecursively() }
         onMainThread {
             session.startTools { AndroidToolStorage(application, it) }
             switch.canBeOff = addShortcut(application)
@@ -43,6 +46,9 @@ private fun onMainThread(action: () -> Unit) {
 private fun panelIntent(context: Context) = Intent(Intent.ACTION_VIEW)
     .setClass(context, PanelActivity::class.java)
     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+/** Such as "Google Pixel 8, Android 16". */
+private fun phoneLabel() = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}"
 
 /** Such as "Kopi Kita 4.12.0". */
 private fun appLabel(context: Context): String {

@@ -41,6 +41,9 @@ internal val NetworkCall.codeName: String?
 internal class Address(url: String) {
     private val rest = url.substringAfter("://")
     val host: String = rest.takeWhile { it !in "/?#" }
+
+    /** Such as "https://api.example.com". */
+    val origin: String = url.substringBefore("://", "https") + "://$host"
     val path: String = rest.drop(host.length).substringBefore('#').substringBefore('?').ifEmpty { "/" }
 
     /** As in the URL, without the question mark. Empty without a query. */
@@ -48,6 +51,9 @@ internal class Address(url: String) {
 }
 
 internal val NetworkCall.address: Address get() = Address(url)
+
+/** Such as "GET /v1/orders 422". */
+internal val NetworkCall.label: String get() = "$method ${address.path} $code"
 
 /** In the order of the URL, readable: `a%20b` is `a b`. */
 internal fun queryParameters(query: String): List<Pair<String, String>> = query

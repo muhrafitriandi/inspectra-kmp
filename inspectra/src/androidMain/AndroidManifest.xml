@@ -6,10 +6,12 @@
             android:exported="false"
             android:label="Inspectra"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-        <!-- Runs before the app's own code, which is why inspect() needs no application. -->
+        <!-- Runs before the app's own code, which is why inspect() needs no application. Also hands a shared file to the one app
+             that someone picks in the share sheet. -->
         <provider
             android:name="io.github.muhrafitriandi.inspectra.InspectraProvider"
             android:authorities="${applicationId}.inspectra"
-            android:exported="false" />
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

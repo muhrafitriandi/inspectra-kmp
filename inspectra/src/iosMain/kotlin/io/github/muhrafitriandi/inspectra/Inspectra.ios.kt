@@ -5,14 +5,20 @@ import io.github.muhrafitriandi.inspectra.core.InternalInspectraApi
 import kotlinx.coroutines.MainScope
 import platform.Foundation.NSBundle
 import platform.Foundation.NSThread
+import platform.UIKit.UIDevice
 import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_global_queue
 import platform.darwin.dispatch_get_main_queue
+import platform.posix.QOS_CLASS_UTILITY
 
 @InternalInspectraApi
 public actual fun Inspectra.start(tools: List<InspectraTool>): Boolean {
     val overlays = SceneOverlays()
-    val session = Session(tools, appLabel(), ButtonSwitch(isOff = false, MainScope(), keepOff = {}), open = overlays::openInActiveScene)
+    val switch = ButtonSwitch(isOff = false, MainScope(), keepOff = {})
+    val session = Session(tools, appLabel(), phoneLabel(), switch, open = overlays::openInActiveScene)
     if (begin(session)) {
+        // What was shared has long arrived. Not on the main thread, which starts the app.
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY.toLong(), 0u)) { clearSharedFolder() }
         onMainThread {
             session.startTools(::IosToolStorage)
             overlays.watch(session)
@@ -20,6 +26,9 @@ public actual fun Inspectra.start(tools: List<InspectraTool>): Boolean {
     }
     return true
 }
+
+/** Such as "iPhone, iOS 26.1". */
+private fun phoneLabel() = UIDevice.currentDevice.run { "$model, $systemName $systemVersion" }
 
 /** Such as "Kopi Kita 4.12.0". */
 private fun appLabel(): String {

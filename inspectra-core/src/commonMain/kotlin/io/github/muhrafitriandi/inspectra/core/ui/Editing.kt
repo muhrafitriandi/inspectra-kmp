@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
@@ -63,6 +64,32 @@ public fun ChoiceChip(
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) { Text(text, color = if (isChosen) colors.onInk else colors.ink, style = InspectraTheme.label) }
+}
+
+/** One of several, of which any number can be on. */
+@InternalInspectraApi
+@Composable
+public fun TickChip(
+    text: String,
+    isOn: Boolean,
+    onToggle: () -> Unit,
+) {
+    val colors = InspectraTheme.colors
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        Modifier
+            .clip(shape)
+            .background(if (isOn) colors.surface else colors.background)
+            .border(1.dp, colors.line, shape)
+            .toggleable(isOn, role = Role.Checkbox, onValueChange = { onToggle() })
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (isOn) Icon(ToolIcons.Check, contentDescription = null, Modifier.size(14.dp))
+        Text(text, color = if (isOn) colors.ink else colors.muted, style = InspectraTheme.label)
+    }
 }
 
 @InternalInspectraApi

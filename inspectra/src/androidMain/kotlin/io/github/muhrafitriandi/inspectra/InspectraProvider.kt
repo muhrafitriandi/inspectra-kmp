@@ -3,11 +3,20 @@ package io.github.muhrafitriandi.inspectra
 import android.app.Application
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
+import java.io.File
+import java.io.FileNotFoundException
 
 /**
- * Not a provider of anything: Android creates it before the app's own code runs, so nobody has to hand Inspectra the application.
- * Only in the app's main process.
+ * Android creates it before the app's own code runs, so nobody has to hand Inspectra the application. Only in the app's main
+ * process.
+ *
+ * It also provides the files that someone shares. androidx has a class for that, but it needs an XML resource, and would clash with
+ * an app that uses the class itself.
  */
 internal class InspectraProvider : ContentProvider() {
     override fun onCreate(): Boolean {
@@ -22,9 +31,22 @@ internal class InspectraProvider : ContentProvider() {
         selection: String?,
         selectionArgs: Array<String>?,
         sortOrder: String?,
-    ) = null
+    ): Cursor? {
+        val file = fileOf(uri) ?: return null
+        val columns = (projection ?: arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).filter { it == OpenableColumns.DISPLAY_NAME || it == OpenableColumns.SIZE }
+        return MatrixCursor(columns.toTypedArray()).apply { addRow(columns.map { if (it == OpenableColumns.SIZE) file.length() else file.name }) }
+    }
 
-    override fun getType(uri: Uri) = null
+    override fun getType(uri: Uri) = FILE_TYPE
+
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        val file = fileOf(uri)
+        if (file == null || mode != "r") throw FileNotFoundException("$uri")
+        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+
+    /** Looked up in the folder, so that no name can lead out of it. */
+    private fun fileOf(uri: Uri): File? = context?.let { sharedFolder(it) }?.listFiles()?.firstOrNull { it.name == uri.lastPathSegment }
 
     override fun insert(uri: Uri, values: ContentValues?) = null
 

@@ -99,6 +99,16 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
         change { mocks -> mocks.flatMap { if (it.id == mock.id) listOf(it, copy) else listOf(it) } }
     }
 
+    /** One mock for each kind of call, all on. @return what was added. */
+    internal fun mock(calls: List<NetworkCall>): List<Mock> {
+        val first = newId()
+        val mocks = calls.filter {
+            it.outcome != Outcome.InProgress
+        }.distinctBy { Triple(it.method, it.address.path, it.status) }.mapIndexed { index, call -> call.toMock(first + index) }
+        change { mocks + it }
+        return mocks
+    }
+
     internal fun newId(): Long = (saved.value.orEmpty().maxOfOrNull { it.id } ?: 0) + 1
 
     /** Switches every mock off, so that the app talks to its server again. The mocks themselves stay. */

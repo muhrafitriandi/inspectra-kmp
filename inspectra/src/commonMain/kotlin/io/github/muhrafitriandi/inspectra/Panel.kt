@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.muhrafitriandi.inspectra.core.InspectraTool
 import io.github.muhrafitriandi.inspectra.core.LocalToolHost
+import io.github.muhrafitriandi.inspectra.core.SharedContent
 import io.github.muhrafitriandi.inspectra.core.ToolHost
 import io.github.muhrafitriandi.inspectra.core.ToolRisk
 import io.github.muhrafitriandi.inspectra.core.ui.ChoiceRow
@@ -53,21 +55,33 @@ import io.github.muhrafitriandi.inspectra.core.ui.Sheet
 import io.github.muhrafitriandi.inspectra.core.ui.ToolButton
 import io.github.muhrafitriandi.inspectra.core.ui.ToolFrame
 import io.github.muhrafitriandi.inspectra.core.ui.ToolIcons
+import kotlinx.coroutines.launch
 
 /**
  * The toolbox: the hub, or the tool that is open. Side by side when the window is wide enough.
  *
+ * [onShare] opens the system's share sheet.
  * [onBack] handles the platform's back gesture while there is something to go back to inside the panel.
  */
 @Composable
 internal fun Panel(
     session: Session,
     onClose: () -> Unit,
+    onShare: suspend (SharedContent) -> Unit = {},
     onBack: @Composable (enabled: Boolean, back: () -> Unit) -> Unit = { _, _ -> },
 ) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     val close by rememberUpdatedState(onClose)
-    val host = remember { ToolHost(close = { close() }, leave = { openId = null }) }
+    val share by rememberUpdatedState(onShare)
+    val scope = rememberCoroutineScope()
+    val host = remember {
+        ToolHost(
+            close = { close() },
+            leave = { openId = null },
+            onShare = { scope.launch { share(it) } },
+            about = listOf("App" to session.app, "Phone" to session.phone),
+        )
+    }
     BoxWithConstraints {
         val isWide = maxWidth >= 680.dp
         SideEffect { host.isWide = isWide }

@@ -130,6 +130,11 @@ public class NetworkTool internal constructor(
 
     /** The mock that is being made from a call. */
     private var mockForm by mutableStateOf<MockForm?>(null)
+    private var shareForm by mutableStateOf<ShareForm?>(null)
+    private var report by mutableStateOf<ReportForm?>(null)
+
+    /** Most people always share the same way. */
+    private var lastFormat = ShareFormat.Markdown
 
     @Composable
     override fun Content() {
@@ -145,7 +150,19 @@ public class NetworkTool internal constructor(
             onClear = ::clear,
         )
         // Only when a mock would do something.
-        NetworkScreen(current, recording, mocking?.takeIf { it.isStarted }, mockForm, onForm = { mockForm = it })
+        NetworkScreen(current, recording, mocking?.takeIf { it.isStarted }, mockForm, onForm = { mockForm = it }, { form ->
+            form.choose(form.format ?: lastFormat)
+            shareForm = form
+        }, { call ->
+            report = ReportForm(call, current.dropWhile { it.id != call.id }.drop(1))
+        })
+        shareForm?.let { form ->
+            ShareSheet(form, onDismiss = {
+                if (!form.isPart) lastFormat = form.chosen
+                shareForm = null
+            })
+        }
+        report?.let { ReportSheet(it, onDismiss = { report = null }) }
     }
 
     private fun statusOf(calls: List<NetworkCall>, isPaused: Boolean): ToolStatus {

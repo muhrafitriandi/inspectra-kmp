@@ -4,11 +4,15 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -16,17 +20,21 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
+import io.github.muhrafitriandi.inspectra.core.SharedContent
 import io.github.muhrafitriandi.inspectra.core.ToolHost
 import io.github.muhrafitriandi.inspectra.core.ui.ToolFrame
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class NetworkUiTest {
     private val network = NetworkTool()
-    private val host = ToolHost(close = {}, leave = {})
+    private val shared = mutableListOf<SharedContent>()
+    private val host = ToolHost(close = {}, leave = {}, onShare = { shared += it })
     private val json = listOf("Content-Type" to "application/json")
 
     private fun call(
@@ -162,6 +170,7 @@ class NetworkUiTest {
         call("https://a.b/gone")
         show(1)
         onNodeWithText("/gone").performClick()
+        onNodeWithContentDescription("More").performClick()
         onNodeWithText("Copy as cURL").performClick()
         waitFor("cURL copied")
         network.clear()
@@ -180,5 +189,61 @@ class NetworkUiTest {
         onNodeWithText("Record again").assertIsDisplayed()
         onNodeWithText("Clear the calls").performClick()
         waitFor("No calls yet")
+    }
+
+    @Test
+    fun selects_calls_across_searches_and_shares_them() = runComposeUiTest {
+        call("https://a.b/users")
+        call("https://a.b/orders")
+        call("https://a.b/menu")
+        show(3)
+        onNodeWithText("/orders").performTouchInput { longClick() }
+        onNodeWithText("1 selected").assertIsDisplayed()
+        onNode(hasSetTextAction()).performTextInput("users")
+        waitFor("1 of 3 calls")
+        onNodeWithText("1 more selected outside this search").assertIsDisplayed()
+        onNodeWithText("All 1 shown").performClick()
+        onNodeWithText("2 selected").assertIsDisplayed()
+        onNodeWithText("Share").performClick()
+        onNodeWithText("Share 2 calls").assertIsDisplayed()
+        onNodeWithText("HAR").performClick()
+        onNode(hasText("Share") and hasClickAction() and isEnabled()).assertExists()
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("\"log\"", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        onAllNodes(hasText("Share")).onLast().performClick()
+        assertEquals("selected-calls.har", shared.single().files.single().name)
+        // Until the sheet is gone, Back belongs to it.
+        onNodeWithText("Share 2 calls").assertDoesNotExist()
+        back()
+        onNodeWithText("2 selected").assertDoesNotExist()
+    }
+
+    @Test
+    fun shares_one_call_as_a_message_without_personal_data() = runComposeUiTest {
+        call("https://a.b/users", answer = """{"email":"ana@x.id","age":3}""")
+        show(1)
+        onNodeWithText("/users").performClick()
+        onNodeWithText("Share").performClick()
+        waitFor("Looks personal")
+        onNodeWithText("Message").performClick()
+        onAllNodes(hasText("Share")).onLast().performClick()
+        val text = shared.single().text.orEmpty()
+        assertTrue("\"age\": 3" in text, text)
+        assertFalse("ana@x.id" in text, text)
+    }
+
+    @Test
+    fun reports_a_problem_with_the_calls_before_it() = runComposeUiTest {
+        call("https://a.b/users")
+        call("https://a.b/orders", status = 500)
+        show(2)
+        onNodeWithText("/orders").performClick()
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Report a problem").performClick()
+        onNode(hasContentDescription("What did you expect?") and hasSetTextAction()).performTextInput("It works")
+        onAllNodes(hasText("Share")).onLast().performClick()
+        waitUntil(timeoutMillis = 10_000) { shared.isNotEmpty() }
+        val (report, collection) = shared.single().files
+        assertTrue("**Expected:** It works" in report.text && "GET /users: 200" in report.text, report.text)
+        assertTrue(collection.name.endsWith(".inspectra.json") && "/users" in collection.text, collection.text)
     }
 }

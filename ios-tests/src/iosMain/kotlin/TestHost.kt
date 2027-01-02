@@ -7,6 +7,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.window.ComposeUIViewController
 import io.github.muhrafitriandi.inspectra.Inspectra
 import io.github.muhrafitriandi.inspectra.core.InspectraTool
+import io.github.muhrafitriandi.inspectra.core.LocalToolHost
+import io.github.muhrafitriandi.inspectra.core.SharedContent
+import io.github.muhrafitriandi.inspectra.core.SharedFile
 import io.github.muhrafitriandi.inspectra.core.ToolRisk
 import io.github.muhrafitriandi.inspectra.core.ToolStatus
 import io.github.muhrafitriandi.inspectra.core.ui.ScreenBar
@@ -44,5 +47,7 @@ private object TestTool : InspectraTool {
             buttonNote.value = "MOCK"
             status.value = ToolStatus("3 calls", problems = 2)
         }) { Text("Simulate") }
+        val host = LocalToolHost.current
+        Button({ host.share(SharedContent(listOf(SharedFile("inspectra-test.md", "Hello")))) }) { Text("Share a file") }
     }
 }

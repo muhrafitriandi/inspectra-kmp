@@ -70,7 +70,12 @@ import kotlinx.serialization.json.Json
 
 /** One call. Another one starts at its top. */
 @Composable
-internal fun CallDetails(call: NetworkCall, onMock: ((NetworkCall) -> Unit)?) = key(call.id) {
+internal fun CallDetails(
+    call: NetworkCall,
+    onMock: ((NetworkCall) -> Unit)?,
+    onShare: (ShareForm) -> Unit,
+    onReport: (NetworkCall) -> Unit,
+) = key(call.id) {
     val copy = rememberCopy()
     var view by remember { mutableStateOf(DetailView()) }
     // Null while nobody searches.
@@ -101,8 +106,10 @@ internal fun CallDetails(call: NetworkCall, onMock: ((NetworkCall) -> Unit)?) = 
             call,
             onSearch = { query = if (query == null) "" else null },
             listOfNotNull(
+                MenuAction(ToolIcons.Copy, "Copy as cURL") { copy("cURL", call.toCurl()) },
                 MenuAction(ToolIcons.Copy, "Copy the URL") { copy("URL", call.url) },
                 call.responseBody?.text?.let { MenuAction(ToolIcons.Copy, "Copy the response body") { copy("Response body", prettyJson(it) ?: it) } },
+                MenuAction(ToolIcons.Warning, "Report a problem") { onReport(call) },
             ),
         )
         query?.let { text ->
@@ -134,6 +141,7 @@ internal fun CallDetails(call: NetworkCall, onMock: ((NetworkCall) -> Unit)?) = 
                         row,
                         onToggle = { view = view.copy(toggled = view.toggled.toggled(row.part)) },
                         onCopy = { call.textOf(row.part, view.asJson)?.let { copy(row.part.title, it) } },
+                        onShare = { onShare(ShareForm(listOf(call), call.label, ShareFormat.Text, setOf(row.part))) },
                     )
 
                     is DetailRow.Pair -> PairRow(row, search) { copy(row.name, row.value) }
@@ -153,7 +161,7 @@ internal fun CallDetails(call: NetworkCall, onMock: ((NetworkCall) -> Unit)?) = 
             }
         }
         ActionBar {
-            BarAction(ToolIcons.Copy, "Copy as cURL", { copy("cURL", call.toCurl()) })
+            BarAction(ToolIcons.Share, "Share", { onShare(ShareForm(listOf(call), call.label)) })
             if (onMock != null && call.outcome != Outcome.InProgress) BarAction(ToolIcons.Mock, "Mock", { onMock(call) })
         }
     }
@@ -242,6 +250,7 @@ private fun PartHead(
     head: DetailRow.Head,
     onToggle: () -> Unit,
     onCopy: () -> Unit,
+    onShare: () -> Unit,
 ) {
     val colors = InspectraTheme.colors
     Row(Modifier.padding(top = 2.dp).fillMaxWidth().background(colors.surface).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -261,7 +270,9 @@ private fun PartHead(
             Text(head.note, Modifier.weight(1f), colors.muted, style = InspectraTheme.small)
             Icon(if (head.isOpen) ToolIcons.Up else ToolIcons.Down, contentDescription = null, Modifier.size(18.dp), colors.muted)
         }
-        if (head.canCopy) IconAction(ToolIcons.Copy, "Copy ${head.part.title.lowercase()}", onCopy)
+        if (!head.canCopy) return@Row
+        IconAction(ToolIcons.Copy, "Copy ${head.part.title.lowercase()}", onCopy)
+        IconAction(ToolIcons.Share, "Share ${head.part.title.lowercase()}", onShare)
     }
 }
 

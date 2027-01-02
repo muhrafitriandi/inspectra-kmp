@@ -218,7 +218,7 @@ class MockingUiTest {
         openCall()
         show { network.Content() }
         onNodeWithText("/users?page=1").performClick()
-        onNodeWithText("Copy as cURL").assertIsDisplayed()
+        onNodeWithText("Share").assertIsDisplayed()
         onNodeWithText("Mock").assertDoesNotExist()
         assertNull(mocking.mocks.value)
     }
@@ -229,5 +229,18 @@ class MockingUiTest {
         waitUntil(timeoutMillis = 10_000) { network.calls.value.isNotEmpty() }
         show { network.Content() }
         onNodeWithText("mock").assertIsDisplayed()
+    }
+
+    @Test
+    fun mocks_all_selected_calls_at_once() = runComposeUiTest {
+        start()
+        openCall()
+        show { network.Content() }
+        onNodeWithText("/users?page=1").performTouchInput { longClick() }
+        onNodeWithText("Mock").performClick()
+        waitFor("1 mock on")
+        assertEquals("/users", mocks.single().url)
+        onNodeWithText("Undo").performClick()
+        assertEquals(emptyList(), mocks)
     }
 }
