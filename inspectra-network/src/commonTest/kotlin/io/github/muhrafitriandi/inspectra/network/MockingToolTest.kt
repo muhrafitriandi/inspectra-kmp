@@ -3,6 +3,8 @@ package io.github.muhrafitriandi.inspectra.network
 import io.github.muhrafitriandi.inspectra.core.Tone
 import io.github.muhrafitriandi.inspectra.core.ToolStorage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -130,7 +132,9 @@ class MockingToolTest {
 
     @Test
     fun storage_that_cannot_be_read_leaves_the_app_working() = runTest {
-        assertNull(tool(FakeStorage("{not a list")).answer())
+        val unreadable = FakeStorage("{not a list")
+        assertNull(tool(unreadable).answer())
+        assertEquals("{not a list", unreadable.text, "not overwritten by only looking")
         val tool = tool(FakeStorage(broken = true))
         assertNull(tool.answer())
         tool.save(mock(1))
@@ -164,5 +168,21 @@ class MockingToolTest {
         assertEquals("1 mock on" to Tone.Active, status())
         tool.allOff()
         assertEquals("2 mocks, all off" to Tone.Neutral, status())
+    }
+
+    @Test
+    fun what_is_saved_while_the_mocks_are_read_keeps_its_order() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val storage = FakeStorage("""[{"id":1,"url":"/old"}]""")
+        val tool = MockingTool(dispatcher).apply { start(storage) }
+        tool.save(mock(2))
+        // The very moment in which they are read, as from another thread.
+        backgroundScope.launch(Dispatchers.Unconfined) {
+            tool.mocks.first { it != null }
+            tool.save(mock(3))
+        }
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf(3L, 2, 1), tool.mocks.value?.map { it.id })
+        assertEquals(listOf(3L, 2, 1), tool(storage).mocks.value?.map { it.id }, "saved like that too")
     }
 }
