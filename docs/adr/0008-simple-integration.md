@@ -24,5 +24,5 @@ Status: accepted. Date: 2 January 2027. Replaces [0004](0004-store-builds.md), a
 ## Evidence
 
 - `InspectTest` passes on Ktor 3.3.3 and 3.6.2, attached to a finished client.
-- `InspectInAppTest` calls `inspect()` in an Android app that gives it nothing else. The same test for iOS waits for the next iOS run.
+- `InspectInAppTest` calls `inspect()` on an Android emulator and the iOS simulator, and gives it nothing else.
 - What was tried on a real project, and its limits: [section 5 of the design](../design/integration.md#5-checked-on-kmp-mobile-template).
