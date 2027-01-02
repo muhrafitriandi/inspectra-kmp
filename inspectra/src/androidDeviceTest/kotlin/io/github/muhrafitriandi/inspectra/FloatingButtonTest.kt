@@ -117,6 +117,19 @@ class FloatingButtonTest {
     }
 
     @Test
+    fun the_button_shows_when_a_tool_changes_what_the_app_experiences() = on<ComposeActivity> {
+        find(button)
+        try {
+            TestTool.buttonNote.value = "MOCK"
+            find(By.desc("Inspectra UAT, MOCK"))
+            screenshot("note")
+        } finally {
+            TestTool.buttonNote.value = null
+        }
+        find(button)
+    }
+
+    @Test
     fun rotation_keeps_it_on_screen() = on<ComposeActivity> {
         find(button)
         device.setOrientationLeft()

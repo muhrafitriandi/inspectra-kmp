@@ -52,13 +52,13 @@ internal fun durationText(duration: Duration): String {
 private fun oneDecimal(value: Long, unit: Long) = "${value / unit}.${value % unit * 10 / unit}"
 
 /** [text] in lines that are short enough to draw, and with JSON spread out. */
-internal fun readableLines(text: String): List<String> {
-    val spread = try {
-        Json.parseToJsonElement(text).takeIf { it !is JsonPrimitive }?.let { it.spread() }
-    } catch (_: SerializationException) {
-        null
-    }
-    return (spread ?: text).lines().flatMap { if (it.length > LINE) it.chunked(LINE) else listOf(it) }
+internal fun readableLines(text: String): List<String> = (prettyJson(text) ?: text).lines().flatMap { if (it.length > LINE) it.chunked(LINE) else listOf(it) }
+
+/** Null when [text] isn't a JSON object or array. */
+internal fun prettyJson(text: String): String? = try {
+    Json.parseToJsonElement(text).takeIf { it !is JsonPrimitive }?.spread()
+} catch (_: SerializationException) {
+    null
 }
 
 /** Not with Json's own pretty printing: that reads numbers as doubles, so 1.50 becomes 1.5 and long ones lose digits. */

@@ -1,9 +1,14 @@
-# By hand only: in a private repository, GitHub counts macOS minutes many times over. One run takes about 15 minutes.
+# By hand only: in a private repository, GitHub counts macOS minutes many times over. One run takes about 25 minutes, or 5 without the button tests (-f button=false).
 # Run it before merging anything that changes iOS or shared code: Actions tab, iOS, Run workflow, choose the branch. Or:
 #   gh workflow run ios.yml --ref <branch>
 name: iOS
 on:
   workflow_dispatch:
+    inputs:
+      button:
+        description: "Also test the button and panel on an iPhone and an iPad (about 20 minutes more)"
+        type: boolean
+        default: true
 permissions: { contents: read }
 concurrency: { group: "ios-${{ github.ref }}", cancel-in-progress: true }
 defaults: { run: { shell: bash } }
@@ -19,14 +24,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with: { cache-provider: basic }
       - uses: actions/cache@v6
-        with: { path: ~/.konan, key: "konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}" }
+        with: { path: ~/.konan, key: "konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}", restore-keys: "konan-${{ runner.os }}-" }
       - run: .github/ci-gradle.sh
       - name: Shared tests on the simulator
         run: ./gradlew iosSimulatorArm64Test --continue
       # Runs after a failure too: another run for the rest would cost more than finishing this one.
       - name: Build the test app
         id: app
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.button }}
         working-directory: ios-tests
         run: |
           brew list xcodegen >/dev/null 2>&1 || brew install -q xcodegen

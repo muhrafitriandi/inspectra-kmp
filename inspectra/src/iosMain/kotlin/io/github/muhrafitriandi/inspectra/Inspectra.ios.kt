@@ -18,5 +18,6 @@ public fun Inspectra.start(
     val overlays = SceneOverlays()
     val session = Session(environment, tools, allowInProduction, showButton, open = overlays::openInActiveScene)
     start(session)
+    session.startTools(::IosToolStorage)
     overlays.watch(session)
 }

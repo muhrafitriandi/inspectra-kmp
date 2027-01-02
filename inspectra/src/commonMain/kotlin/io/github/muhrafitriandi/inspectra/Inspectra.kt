@@ -5,6 +5,10 @@ import androidx.compose.ui.graphics.luminance
 import io.github.muhrafitriandi.inspectra.core.InspectraEnvironment
 import io.github.muhrafitriandi.inspectra.core.InspectraTool
 import io.github.muhrafitriandi.inspectra.core.ToolRisk
+import io.github.muhrafitriandi.inspectra.core.ToolStorage
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * The toolbox: a floating button that opens a panel with the app's tools. Start it once, when the app starts, from code that only
@@ -40,8 +44,24 @@ internal class Session(
         require(tools.containsAll(allowInProduction)) { "allowInProduction names a tool that isn't in tools." }
     }
 
+    /** What the button says besides the environment. */
+    val buttonNote: Flow<String?>
+        get() {
+            val notes = tools.filter(::isAvailable).mapNotNull { it.buttonNote }
+            return if (notes.isEmpty()) flowOf(null) else combine(notes) { it.firstNotNullOfOrNull { note -> note } }
+        }
+
+    fun startTools(storage: (toolId: String) -> ToolStorage) {
+        tools.filter(::isAvailable).forEach { it.start(storage(it.id)) }
+    }
+
     fun isAvailable(tool: InspectraTool): Boolean = !environment.isProduction || tool.risk == ToolRisk.Observe || tool in allowInProduction
 }
+
+/** What the button says, and what a screen reader says for it. */
+internal fun InspectraEnvironment.buttonText(note: String?): String = if (note == null) name else "$name\n$note"
+
+internal fun InspectraEnvironment.buttonDescription(note: String?): String = listOfNotNull("Inspectra $name", note).joinToString(", ")
 
 /** Black or white, whichever is easier to read on the environment's colour. */
 internal val InspectraEnvironment.textColor: Color get() = if (color.luminance() > 0.18f) Color.Black else Color.White

@@ -27,8 +27,10 @@ public fun Inspectra.start(
     allowInProduction: Set<InspectraTool> = emptySet(),
     showButton: Boolean = true,
 ) {
-    start(Session(environment, tools, allowInProduction, showButton, open = { application.startActivity(panelIntent(application)) }))
-    application.registerActivityLifecycleCallbacks(ButtonAttacher(environment, ButtonPositionStore(application)))
+    val session = Session(environment, tools, allowInProduction, showButton, open = { application.startActivity(panelIntent(application)) })
+    start(session)
+    session.startTools { AndroidToolStorage(application, it) }
+    application.registerActivityLifecycleCallbacks(ButtonAttacher(session, ButtonPositionStore(application)))
     addShortcut(application)
 }
 

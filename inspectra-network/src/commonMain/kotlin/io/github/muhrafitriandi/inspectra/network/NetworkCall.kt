@@ -19,6 +19,8 @@ public data class NetworkCall(
     val outcome: Outcome = Outcome.InProgress,
     /** From the start to the end of the response. */
     val duration: Duration? = null,
+    /** A mock answered, not the server. */
+    val isMocked: Boolean = false,
 )
 
 @InternalInspectraApi

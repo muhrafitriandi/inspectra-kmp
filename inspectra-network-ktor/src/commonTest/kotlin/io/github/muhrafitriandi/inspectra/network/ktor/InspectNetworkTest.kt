@@ -1,5 +1,7 @@
 package io.github.muhrafitriandi.inspectra.network.ktor
 
+import io.github.muhrafitriandi.inspectra.core.ToolStorage
+import io.github.muhrafitriandi.inspectra.network.MockingTool
 import io.github.muhrafitriandi.inspectra.network.NetworkCall
 import io.github.muhrafitriandi.inspectra.network.NetworkTool
 import io.github.muhrafitriandi.inspectra.network.Outcome
@@ -9,12 +11,15 @@ import io.ktor.client.engine.HttpClientEngineFactory
 import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutConfig
+import io.ktor.client.plugins.ServerResponseException
 import io.ktor.client.plugins.auth.Auth
 import io.ktor.client.plugins.auth.providers.BearerTokens
 import io.ktor.client.plugins.auth.providers.bearer
 import io.ktor.client.plugins.compression.ContentEncoding
 import io.ktor.client.plugins.sse.SSE
 import io.ktor.client.plugins.sse.sse
+import io.ktor.client.plugins.timeout
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.forms.submitForm
@@ -61,6 +66,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.io.IOException
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
@@ -76,7 +83,8 @@ import io.ktor.server.websocket.WebSockets as ServerWebSockets
 expect val realEngine: HttpClientEngineFactory<*>
 
 class InspectNetworkTest {
-    private val network = NetworkTool()
+    private val mocking = MockingTool()
+    private val network = NetworkTool(mocking = mocking)
 
     /** More than Ktor buffers by itself. */
     private val big = """{"text":"${"x".repeat(3_000_000)}"}"""
@@ -134,6 +142,15 @@ class InspectNetworkTest {
             }
         }
     }
+
+    /** As they would have been saved in an earlier run of the app. */
+    private fun startMocking(mocks: String) = mocking.start(
+        object : ToolStorage {
+            override fun read() = mocks
+
+            override fun write(text: String) = Unit
+        },
+    )
 
     /** The log is written a moment after the app has its answer. Oldest first. */
     private suspend fun ended(count: Int): List<NetworkCall> = network.calls.first { calls -> calls.size == count && calls.none { it.outcome == Outcome.InProgress } }.reversed()
@@ -289,6 +306,85 @@ class InspectNetworkTest {
     fun shows_what_was_compressed() = withServer(compression) { url ->
         assertEquals("""{"zipped":true}""", get("$url/gzip").bodyAsText())
         assertEquals("""{"zipped":true}""", theCall().responseBody?.text)
+    }
+
+    @Test
+    fun a_mock_answers_instead_of_the_server() = withServer { url ->
+        startMocking("""[{"id":1,"method":"GET","url":"*/json","answer":{"status":418,"headers":[{"first":"X-A","second":"1"}],"body":"{\"mock\":1}"}}]""")
+        val response = get("$url/json?page=1")
+        assertEquals(418, response.status.value)
+        assertEquals("1", response.headers["X-A"])
+        assertEquals("""{"mock":1}""", response.bodyAsText())
+        assertEquals("""{"mock":1}""", prepareGet("$url/json").execute { it.bodyAsChannel().readLine() }, "a stream too")
+        assertEquals("real", post("$url/echo") { setBody("real") }.bodyAsText(), "the rest still reaches the server")
+        val calls = ended(3)
+        assertEquals(listOf(true, true, false), calls.map { it.isMocked })
+        assertEquals(listOf(Outcome.Done, Outcome.Done, Outcome.Done), calls.map { it.outcome })
+        assertEquals(10L, calls.first().responseBody?.size)
+    }
+
+    @Test
+    fun a_mock_runs_where_the_engine_does() = withServer { url ->
+        startMocking("""[{"id":1,"url":"*/json"}]""")
+        // Ktor reads a stream there: always on iOS, and everywhere from version 4.
+        suspend fun dispatcher(path: String) = prepareGet("$url/$path").execute { it.coroutineContext[ContinuationInterceptor] }
+        assertNotNull(dispatcher("big"))
+        assertEquals(dispatcher("big"), dispatcher("json"))
+    }
+
+    @Test
+    fun the_app_handles_a_mock_like_a_real_answer() = withServer(
+        {
+            expectSuccess = true
+            install(HttpRequestRetry) {
+                retryOnServerErrors(1)
+                constantDelay(1, 0)
+            }
+        },
+    ) { url ->
+        startMocking("""[{"id":1,"url":"*/json","answer":{"status":503}}]""")
+        assertFailsWith<ServerResponseException> { get("$url/json") }
+        assertEquals(listOf(503, 503), ended(2).map { it.status })
+    }
+
+    @Test
+    fun a_mock_fails_as_the_network_does() = withServer { url ->
+        startMocking("""[{"id":1,"url":"*/json","answer":{"failure":"NoConnection"}},{"id":2,"url":"*/big","answer":{"failure":"Timeout"}}]""")
+        assertFailsWith<IOException> { get("$url/json") }
+        assertFailsWith<HttpRequestTimeoutException> { get("$url/big") }
+        ended(2).forEach {
+            assertIs<Outcome.Failed>(it.outcome)
+            assertTrue(it.isMocked)
+        }
+    }
+
+    @Test
+    fun a_late_mock_can_time_out_and_be_cancelled() = withServer({ install(HttpTimeout) { requestTimeoutMillis = 300 } }) { url ->
+        startMocking("""[{"id":1,"url":"*/json","answer":{"delayMillis":60000}},{"id":2,"url":"*/big","answer":{"delayMillis":50}}]""")
+        assertEquals(200, get("$url/big").status.value)
+        assertFailsWith<HttpRequestTimeoutException> { get("$url/json") }
+        val call = launch {
+            get("$url/json") { timeout { requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS } }
+        }
+        network.calls.first { it.size == 3 }
+        call.cancelAndJoin()
+        val (_, late, cancelled) = ended(3)
+        assertIs<Outcome.Failed>(late.outcome)
+        assertEquals(Outcome.Stopped, cancelled.outcome)
+    }
+
+    @Test
+    fun live_connections_are_never_mocked() = withServer({
+        install(SSE)
+        install(WebSockets)
+    }) { url ->
+        startMocking("""[{"id":1,"url":"*"}]""")
+        sse("$url/events") { assertEquals("hello", incoming.first().data) }
+        webSocket(url.replace("http", "ws") + "/chat") {
+            send(Frame.Text("hi"))
+            assertEquals("HI", (incoming.receive() as Frame.Text).readText())
+        }
+        assertEquals(listOf(false, false), ended(2).map { it.isMocked })
     }
 
     private companion object {

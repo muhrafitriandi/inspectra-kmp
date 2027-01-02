@@ -14,14 +14,16 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.TextViewCompat
-import io.github.muhrafitriandi.inspectra.core.InspectraEnvironment
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /** A plain view: a ComposeView needs owners that an activity without androidx doesn't have. */
 @SuppressLint("ViewConstructor", "AppCompatCustomView")
 internal class FloatingButton(
     activity: Activity,
-    environment: InspectraEnvironment,
+    private val session: Session,
     private val store: ButtonPositionStore,
 ) : TextView(activity) {
     private val sizePx = dp(56f)
@@ -33,12 +35,14 @@ internal class FloatingButton(
     private var startY = 0f
     private var dragging = false
 
+    private var notes: Job? = null
+
     init {
+        val environment = session.environment
         tag = TAG
-        text = environment.name
-        contentDescription = "Inspectra ${environment.name}"
+        show(note = null)
         gravity = Gravity.CENTER
-        maxLines = 1
+        maxLines = 2
         setPadding(dp(6f), 0, dp(6f), 0)
         TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 8, 14, 1, TypedValue.COMPLEX_UNIT_DIP)
         setTextColor(environment.textColor.toArgb())
@@ -60,11 +64,18 @@ internal class FloatingButton(
         super.onAttachedToWindow()
         (parent as View).addOnLayoutChangeListener(relayout)
         post(::place)
+        notes = MainScope().launch { session.buttonNote.collect(::show) }
     }
 
     override fun onDetachedFromWindow() {
+        notes?.cancel()
         (parent as? View)?.removeOnLayoutChangeListener(relayout)
         super.onDetachedFromWindow()
+    }
+
+    private fun show(note: String?) {
+        text = session.environment.buttonText(note)
+        contentDescription = session.environment.buttonDescription(note)
     }
 
     fun place() {

@@ -54,6 +54,17 @@ final class FloatingButtonTests: XCTestCase {
     func testComposeHostKeepsWorking() { hostKeepsWorking("compose") }
     func testSwiftUIHostKeepsWorking() { hostKeepsWorking("swiftui") }
 
+    func testButtonShowsThatAToolSimulates() {
+        launch("swiftui")
+        bubble.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(panel.waitForExistence(timeout: 20))
+        panel.tap()
+        app.buttons["Simulate"].tap()
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Inspectra UAT, MOCK"].waitForExistence(timeout: 20))
+        shoot("ios-note")
+    }
+
     func testDragSnaps() {
         launch("compose")
         let screen = app.frame

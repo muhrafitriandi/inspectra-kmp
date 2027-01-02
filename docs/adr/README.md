@@ -10,5 +10,6 @@ Records 0001 to 0004 answer the questions of Phase 0. All its proofs passed toge
 | [0004](0004-store-builds.md) | Can store builds leave Inspectra out completely? | Yes, on both platforms |
 | [0005](0005-toolbox.md) | What shape do the toolbox and its tools have? | Two modules, a five-part tool, strict in production |
 | [0006](0006-network-inspector.md) | How does the network inspector record calls? | With a Ktor plugin that masks before it stores |
+| [0007](0007-mocking.md) | How do mocks work? | They answer in the adapters, are saved on the device, and show on the button |
 
 Nothing ran on a real device yet: [the checklist](../IPHONE-CHECK.md). The throwaway code of Phase 0 is in the history, under [`spikes/` at `d3a5e6c`](https://github.com/muhrafitriandi/inspectra-kmp/tree/d3a5e6c/spikes).

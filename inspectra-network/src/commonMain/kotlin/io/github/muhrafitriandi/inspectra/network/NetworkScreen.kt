@@ -26,17 +26,32 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.muhrafitriandi.inspectra.core.ToolBackHandler
 
-/** The list of calls, or the one that is open. */
+/** The list of calls, the one that is open, or the [form] for a mock of it. */
 @Composable
-internal fun NetworkScreen(calls: List<NetworkCall>) {
+internal fun NetworkScreen(
+    calls: List<NetworkCall>,
+    mocking: MockingTool?,
+    form: MockForm?,
+    onForm: (MockForm?) -> Unit,
+) {
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
     // Gone when the call is cleared, or makes room for newer ones.
     val open = calls.firstOrNull { it.id == openId }
-    if (open != null) {
+    if (form != null && mocking != null) {
+        ToolBackHandler { onForm(null) }
+        MockEditor(
+            form,
+            onSave = {
+                mocking.save(it)
+                onForm(null)
+            },
+            onDelete = { onForm(null) },
+        )
+    } else if (open != null) {
         ToolBackHandler { openId = null }
-        CallDetails(open)
+        CallDetails(open, onMock = mocking?.let { { onForm(open.toMockForm(it.newId())) } })
     } else {
         CallList(calls, query, { query = it }, listState, onOpen = { openId = it.id })
     }
@@ -92,7 +107,7 @@ private fun CallRow(call: NetworkCall, onClick: () -> Unit) {
     }
 }
 
-/** Such as "GET · 200 · 120 ms · 1.2 KB". */
+/** Such as "GET · 200 · Mocked · 120 ms · 1.2 KB". */
 internal fun NetworkCall.summary(): String {
     val ending = when (outcome) {
         Outcome.InProgress -> "In progress"
@@ -101,7 +116,7 @@ internal fun NetworkCall.summary(): String {
         is Outcome.Failed -> "Failed"
     }
     val size = responseBody?.size?.takeIf { it > 0 }?.let(::sizeText)
-    return listOfNotNull(method, status, ending, duration?.let(::durationText), size).joinToString(" · ")
+    return listOfNotNull(method, status, "Mocked".takeIf { isMocked }, ending, duration?.let(::durationText), size).joinToString(" · ")
 }
 
 @Composable

@@ -1,19 +1,31 @@
 package io.github.muhrafitriandi.inspectra.network.ktor
 
 import io.github.muhrafitriandi.inspectra.network.CallRecording
+import io.github.muhrafitriandi.inspectra.network.MockAnswer
+import io.github.muhrafitriandi.inspectra.network.MockFailure
 import io.github.muhrafitriandi.inspectra.network.NetworkTool
+import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.call.HttpClientCall
 import io.ktor.client.call.replaceResponse
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.isSaved
+import io.ktor.client.plugins.sse.SSECapability
+import io.ktor.client.plugins.websocket.WebSocketCapability
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.HttpResponseData
 import io.ktor.client.request.HttpSendPipeline
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpReceivePipeline
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpProtocolVersion
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.util.AttributeKey
+import io.ktor.util.date.GMTDate
+import io.ktor.util.pipeline.PipelineContext
 import io.ktor.util.pipeline.PipelinePhase
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.InternalAPI
@@ -23,9 +35,16 @@ import io.ktor.utils.io.writeFully
 import io.ktor.utils.io.writer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.io.IOException
 
-/** Shows the client's calls in [network]: every attempt, so also retries, redirects and the refresh of a token. */
+/**
+ * Shows the client's calls in [network]: every attempt, so also retries, redirects and the refresh of a token.
+ *
+ * With mocks in [network], this is also where they answer. The app's other plugins handle that like an answer from the server.
+ */
 public fun HttpClientConfig<*>.inspect(network: NetworkTool) {
     install("InspectraNetwork") {
         // Right around the engine: a hook any earlier would miss attempts, depending on which plugin the app installed first.
@@ -35,10 +54,14 @@ public fun HttpClientConfig<*>.inspect(network: NetworkTool) {
         sendPipeline.insertPhaseAfter(HttpSendPipeline.Engine, after)
 
         sendPipeline.intercept(before) { content ->
-            val recording = network.record(context, content as? OutgoingContent)
+            val outgoing = content as? OutgoingContent
+            val body = outgoing.bytes()
+            val isLive = context.getCapabilityOrNull(WebSocketCapability) != null || context.getCapabilityOrNull(SSECapability) != null
+            val mock = if (isLive) null else network.answerTo(context.method.value, context.url.buildString(), body)
+            val recording = network.record(context, outgoing, body, isMocked = mock != null)
             context.attributes.put(Recording, recording)
             try {
-                proceed()
+                if (mock == null) proceed() else answer(mock, this@install, recording)
             } catch (cause: Throwable) {
                 recording.failed(cause)
                 throw cause
@@ -59,14 +82,60 @@ public fun HttpClientConfig<*>.inspect(network: NetworkTool) {
 
 private val Recording = AttributeKey<CallRecording>("InspectraRecording")
 
-private fun NetworkTool.record(request: HttpRequestBuilder, content: OutgoingContent?): CallRecording {
+/** Does what Ktor's engine and the phase after it do, without the network. */
+@OptIn(InternalAPI::class)
+private suspend fun PipelineContext<Any, HttpRequestBuilder>.answer(
+    mock: MockAnswer,
+    client: HttpClient,
+    recording: CallRecording,
+) {
+    // Nothing after this phase: the engine would send the call.
+    finish()
+    val requestContext = context.executionContext
+    // The app can cancel itself or only the request, which is also how Ktor's timeout works.
+    val waiting = CoroutineScope(requestContext).launch { delay(mock.delayMillis) }
+    try {
+        waiting.join()
+    } finally {
+        waiting.cancel()
+    }
+    requestContext.ensureActive()
+    when (mock.failure) {
+        MockFailure.NoConnection -> throw IOException("No connection, says a mock in Inspectra")
+        MockFailure.Timeout -> throw HttpRequestTimeoutException(context)
+        null -> Unit
+    }
+    val content = subject
+    val request = HttpRequestBuilder().apply {
+        takeFromWithExecutionContext(context)
+        setBody(content)
+    }.build()
+    val response = HttpResponseData(
+        statusCode = HttpStatusCode.fromValue(mock.status),
+        requestTime = GMTDate(),
+        headers = Headers.build { mock.headers.forEach { (name, value) -> append(name, value) } },
+        version = HttpProtocolVersion.HTTP_1_1,
+        body = ByteReadChannel(mock.body),
+        // With the dispatcher of the engine, as a real response has.
+        callContext = client.coroutineContext + requestContext,
+    )
+    recording.responded(mock.status, mock.headers)
+    val received = client.receivePipeline.execute(Unit, HttpClientCall(client, request, response).response)
+    proceedWith(received.call)
+}
+
+private fun NetworkTool.record(
+    request: HttpRequestBuilder,
+    content: OutgoingContent?,
+    body: ByteArray?,
+    isMocked: Boolean,
+): CallRecording {
     val ofContent = listOfNotNull(
         content?.contentType?.let { HttpHeaders.ContentType to it.toString() },
         content?.contentLength?.let { HttpHeaders.ContentLength to it.toString() },
     )
     val headers = request.headers.build().pairs() + content?.headers?.pairs().orEmpty() + ofContent
-    val body = content.bytes()
-    return record(request.method.value, request.url.buildString(), headers, body, body?.size?.toLong() ?: content?.contentLength)
+    return record(request.method.value, request.url.buildString(), headers, body, body?.size?.toLong() ?: content?.contentLength, isMocked)
 }
 
 private tailrec fun OutgoingContent?.bytes(): ByteArray? = when (this) {

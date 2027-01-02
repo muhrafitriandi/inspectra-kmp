@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 
 class NetworkToolTest {
     private fun tool(showOtherText: Boolean = false, limits: NetworkTool.Limits = NetworkTool.Limits()) =
-        NetworkTool(Redaction.Default, showOtherText, limits, Dispatchers.Unconfined)
+        NetworkTool(Redaction.Default, showOtherText, mocking = null, limits, Dispatchers.Unconfined)
 
     private fun NetworkTool.start(
         url: String = "https://a.b/c",
