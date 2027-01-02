@@ -34,6 +34,7 @@ internal class Workspace(
     private val mockingTool: MockingTool?,
     private val redaction: () -> Redaction,
     val onMock: (MockForm) -> Unit,
+    val leftOut: LeftOut,
 ) {
     /** Of its own: a file can be 20 MB, and the calls of the app must not wait for it. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -43,6 +44,12 @@ internal class Workspace(
     var savedId by mutableStateOf<Long?>(null)
     var callForm by mutableStateOf<CallForm?>(null)
     var importForm by mutableStateOf<ImportForm?>(null)
+
+    /** Above everything else of this tool. */
+    var compareForm by mutableStateOf<CompareForm?>(null)
+
+    /** The call that someone looks for another one to compare with. */
+    var compareWith by mutableStateOf<NetworkCall?>(null)
 
     var saveForm by mutableStateOf<SaveForm?>(null)
     var shareForm by mutableStateOf<ShareForm?>(null)
@@ -65,13 +72,26 @@ internal class Workspace(
     val masking: Masking get() = Masking(redaction())
 
     /** Whether there is something to show beside, or in place of, the tool's own list. */
-    val isOpen: Boolean get() = importForm != null || callForm != null || collections.find(collectionId) != null
+    val isOpen: Boolean get() = compareForm != null || importForm != null || callForm != null || collections.find(collectionId) != null
 
     fun open(collectionId: Long?) {
         this.collectionId = collectionId
         savedId = null
         callForm = null
         importForm = null
+        compareForm = null
+    }
+
+    /** With the call that makes the most sense, or the one that someone picks when there is none. */
+    fun compare(call: NetworkCall) {
+        val best = Partners(call, recorded.value, collections.all.value.orEmpty()).best
+        if (best == null) compareWith = call else compare(call, best)
+    }
+
+    /** The older one comes first. One from a file that doesn't say when it was made counts as old. */
+    fun compare(one: NetworkCall, other: NetworkCall) {
+        compareWith = null
+        compareForm = if (one.startedAt <= other.startedAt) CompareForm(one, other) else CompareForm(other, one)
     }
 
     fun share(form: ShareForm) {
@@ -136,7 +156,9 @@ internal fun WorkspaceScreen(workspace: Workspace) {
     val collections by workspace.collections.all.collectAsState()
     val collection = collections?.firstOrNull { it.id == workspace.collectionId }
     val saved = collection?.calls?.firstOrNull { it.id == workspace.savedId }
+    val comparison = workspace.compareForm
     when {
+        comparison != null -> CompareScreen(workspace, comparison)
         import != null -> ImportScreen(workspace, import)
         form != null -> CallEditor(workspace, form)
         collection != null && saved != null -> SavedCallScreen(workspace, collection, saved)
@@ -146,6 +168,7 @@ internal fun WorkspaceScreen(workspace: Workspace) {
 
 @Composable
 internal fun WorkspaceSheets(workspace: Workspace) {
+    workspace.compareWith?.let { call -> PartnerSheet(workspace, call, "Compare with", onDismiss = { workspace.compareWith = null }) { workspace.compare(call, it) } }
     workspace.saveForm?.let { SaveSheet(workspace, it) }
     workspace.shareForm?.let { form -> ShareSheet(form, workspace.masking, onDismiss = { workspace.shared(form) }) }
     workspace.mocksForm?.let { ShareMocksSheet(it, workspace.masking, onDismiss = { workspace.mocksForm = null }) }

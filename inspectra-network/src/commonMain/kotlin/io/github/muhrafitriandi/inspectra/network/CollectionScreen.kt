@@ -362,6 +362,7 @@ internal fun SavedCallScreen(
     val menu = listOfNotNull(
         MenuAction(ToolIcons.Plus, "Duplicate and edit") { edit(CallForm(collection.id, null, saved.call, saved.group)) },
         MenuAction(ToolIcons.Save, "Copy to another collection") { isCopied = true }.takeIf { workspace.collections.all.value.orEmpty().size > 1 },
+        original?.let { MenuAction(ToolIcons.Compare, "Compare with before my changes") { workspace.compareForm = CompareForm(it, saved.call) } },
         original?.let {
             MenuAction(ToolIcons.Undo, "Undo my changes") {
                 changed(
@@ -383,7 +384,7 @@ internal fun SavedCallScreen(
         if (saved.isHandmade) "Source" to "Written by hand" else null,
         if (original != null) "Changed" to "Edited after it was saved" else null,
     )
-    CallDetails(saved.call, workspace, facts, menu, isSaved = true) {
+    CallDetails(saved.call, workspace, facts, saved.call.compareActions(workspace) + menu, isSaved = true) {
         BarAction(ToolIcons.Edit, "Edit", { edit(CallForm(collection.id, saved, saved.call, saved.group)) })
         BarAction(ToolIcons.Share, "Share", { workspace.share(ShareForm(listOf(saved.call), saved.call.label)) })
         if (workspace.mocking != null) BarAction(ToolIcons.Mock, "Mock", { workspace.mock(saved.call) })

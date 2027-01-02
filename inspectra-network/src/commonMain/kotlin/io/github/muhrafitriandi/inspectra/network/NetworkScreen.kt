@@ -108,9 +108,20 @@ internal fun NetworkScreen(
     val isCollections = tab == 1 && collections != null
     // Gone when the call is cleared, or makes room for newer ones.
     val open = calls.firstOrNull { it.id == openId }.takeIf { !isCollections }
-    val hasWorkspace = isCollections && workspace.isOpen
+    val hasWorkspace = workspace.compareForm != null || (isCollections && workspace.isOpen)
     if (open != null) ToolBackHandler { openId = null }
-    val tabs = @Composable { if (collections != null) ToolTabs(listOf("Calls", "Collections"), if (isCollections) 1 else 0, { tab = it }) }
+
+    fun leaveComparison() {
+        workspace.compareForm = null
+    }
+    val tabs = @Composable {
+        if (collections != null) {
+            ToolTabs(listOf("Calls", "Collections"), if (isCollections) 1 else 0, {
+                leaveComparison()
+                tab = it
+            })
+        }
+    }
     val list = @Composable {
         if (isCollections) {
             Column(Modifier.fillMaxSize()) {
@@ -119,7 +130,10 @@ internal fun NetworkScreen(
                 CollectionList(workspace, collections.orEmpty())
             }
         } else {
-            CallList(calls, filter, { filter = it }, recording, workspace, listState, openId, tabs, onOpen = { openId = it.id })
+            CallList(calls, filter, { filter = it }, recording, workspace, listState, openId, tabs, onOpen = {
+                leaveComparison()
+                openId = it.id
+            })
         }
     }
     if (LocalToolHost.current.isWide) {
@@ -158,7 +172,7 @@ private fun RecordedCall(
     }
     val facts = if (savedIn.isEmpty()) emptyList() else listOf("Saved in" to savedIn.joinToString())
     val report = MenuAction(ToolIcons.Warning, "Report a problem") { workspace.report = ReportForm(call, calls.dropWhile { it.id != call.id }.drop(1)) }
-    CallDetails(call, workspace, facts, listOf(report)) {
+    CallDetails(call, workspace, facts, call.compareActions(workspace) + report) {
         BarAction(ToolIcons.Share, "Share", { workspace.share(ShareForm(listOf(call), call.label)) })
         if (call.outcome != Outcome.InProgress) {
             if (collections != null) BarAction(ToolIcons.Save, "Save", { workspace.save(listOf(call)) })
@@ -300,6 +314,16 @@ private fun SelectionActions(
     fun act(action: () -> Unit): () -> Unit = { if (selected.isEmpty()) host.message("Pick at least one call") else action() }
     ActionBar {
         BarAction(ToolIcons.Share, "Share", act { workspace.share(ShareForm(selected, "Selected calls")) })
+        if (selected.size == 2) {
+            BarAction(
+                ToolIcons.Compare,
+                "Compare",
+                act {
+                    workspace.compare(selected.first(), selected.last())
+                    onDone()
+                },
+            )
+        }
         if (workspace.collections.all.value != null) {
             BarAction(
                 ToolIcons.Save,
