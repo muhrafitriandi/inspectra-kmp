@@ -37,7 +37,7 @@ class CollectionsTest {
         url: String,
         status: Int = 200,
         isMocked: Boolean = false,
-    ) = record("GET", url, emptyList(), ByteArray(0), isMocked = isMocked).run {
+    ) = record("GET", url, emptyList(), ByteArray(0), mock = if (isMocked) MockAnswer() else null).run {
         responded(status, emptyList())
         finished()
     }

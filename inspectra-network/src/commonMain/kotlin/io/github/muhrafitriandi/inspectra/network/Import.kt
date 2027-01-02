@@ -33,7 +33,7 @@ internal fun readFile(
         return ImportFile(file.name, CallCollection(0, name, source = file.name, calls = calls.map { SavedCall(it) }), emptyList(), calls.sumOf { it.maskCount() })
     }
     val content = CollectionFile.read(text)
-    val calls = content.collection.calls.map { it.copy(call = masking.again(it.call), original = null) }
+    val calls = content.collection.calls.map { it.copy(call = masking.again(it.call), original = null, isPlayedAnyway = false) }
     val mocks = content.mocks.map { masking.again(it) }
     if (calls.isEmpty() && mocks.isEmpty()) throw UnreadableFile("This file has no calls and no mocks.")
     val hidden = calls.sumOf { it.call.maskCount() } - content.collection.calls.sumOf { it.call.maskCount() } +

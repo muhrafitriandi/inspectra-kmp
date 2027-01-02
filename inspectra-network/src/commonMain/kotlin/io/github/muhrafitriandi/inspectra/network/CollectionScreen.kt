@@ -50,7 +50,7 @@ internal fun CollectionScreen(workspace: Workspace, collection: CallCollection) 
     // Null while nobody selects.
     var selected by rememberSaveable { mutableStateOf<List<Long>?>(null) }
     var sheet by rememberSaveable { mutableStateOf<CollectionSheet?>(null) }
-    val changed = workspace.rememberChanged()
+    val delete = workspace.rememberDelete()
     val chosen = selected
     ToolBackHandler { if (selected != null) selected = null else workspace.open(null) }
     Column(Modifier.fillMaxSize()) {
@@ -62,7 +62,7 @@ internal fun CollectionScreen(workspace: Workspace, collection: CallCollection) 
                         MenuAction(ToolIcons.Select, "Select calls") { selected = emptyList() }.takeIf { collection.calls.isNotEmpty() },
                         MenuAction(ToolIcons.Trash, "Delete collection") {
                             workspace.open(null)
-                            changed("${collection.name} deleted", workspace.collections.delete(collection.id))
+                            delete(collection)
                         },
                     ),
                 )
@@ -83,6 +83,7 @@ internal fun CollectionScreen(workspace: Workspace, collection: CallCollection) 
                 items(calls, key = { it.id }) { saved ->
                     SavedRow(
                         saved,
+                        showsServer = workspace.mocking != null,
                         isTicked = chosen?.contains(saved.id),
                         onHold = { if (chosen == null) selected = listOf(saved.id) },
                         onClick = { if (chosen == null) workspace.savedId = saved.id else selected = if (saved.id in chosen) chosen - saved.id else chosen + saved.id },
@@ -164,6 +165,27 @@ private fun Head(
         Modifier.padding(horizontal = 16.dp),
     )
     HorizontalDivider(color = colors.line)
+    if (workspace.mocking != null) PlayBackSwitch(workspace, collection)
+}
+
+@Composable
+private fun PlayBackSwitch(workspace: Workspace, collection: CallCollection) {
+    val colors = InspectraTheme.colors
+    val playing by workspace.playBack.current.collectAsState()
+    val play = workspace.rememberPlay()
+    SwitchRow(
+        "Play back",
+        "The app gets these answers instead of the server's",
+        playing?.id == collection.id,
+        { play(collection, it) },
+        Modifier.padding(horizontal = 16.dp),
+    )
+    val missing = collection.calls.count { it.whyNotPlayed != null }
+    if (missing > 0) {
+        val text = "${if (missing == 1) "1 call goes" else "$missing calls go"} to the server meanwhile, because the answer isn't complete. Open it to see why."
+        Text(text, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), colors.muted, style = InspectraTheme.small)
+    }
+    HorizontalDivider(color = colors.line)
 }
 
 @Composable
@@ -183,6 +205,7 @@ private fun GroupHead(
 @Composable
 internal fun SavedRow(
     saved: SavedCall,
+    showsServer: Boolean,
     isTicked: Boolean?,
     onHold: (() -> Unit)?,
     onClick: () -> Unit,
@@ -192,7 +215,10 @@ internal fun SavedRow(
     showHost = false,
     isOpen = false,
     isTicked = isTicked,
-    time = if (saved.isHandmade) "Written by hand" else saved.call.savedTime(),
+    time = listOf(
+        if (saved.isHandmade) "Written by hand" else saved.call.savedTime(),
+        if (showsServer && saved.whyNotPlayed != null) "the server answers" else "",
+    ).filter { it.isNotEmpty() }.joinToString(),
     tag = if (saved.original != null) "edited" else null,
     onHold = onHold,
     onClick = onClick,
@@ -344,6 +370,15 @@ internal fun CopySheet(
     }
 }
 
+private fun SavedCall.playFact(): String? {
+    val reason = whyNotPlayed
+    return when {
+        reason != null -> "The server answers: $reason"
+        call.unsure != null -> "Played anyway, although ${call.unsure}"
+        else -> null
+    }
+}
+
 /** A saved call looks like a recorded one, and can be changed. */
 @Composable
 internal fun SavedCallScreen(
@@ -373,6 +408,16 @@ internal fun SavedCallScreen(
                 )
             }
         },
+        if (workspace.mocking == null || saved.call.unsure == null) {
+            null
+        } else {
+            MenuAction(ToolIcons.Play, if (saved.isPlayedAnyway) "Let the server answer" else "Play back anyway") {
+                changed(
+                    if (saved.isPlayedAnyway) "The server answers this call" else "Played back as it is",
+                    workspace.collections.change(collection.id) { all -> all.mapCalls(listOf(saved.id)) { it.copy(isPlayedAnyway = !saved.isPlayedAnyway) } },
+                )
+            }
+        },
         MenuAction(ToolIcons.Trash, "Remove from collection") {
             workspace.savedId = null
             changed("Removed from ${collection.name}", workspace.collections.change(collection.id) { all -> all.minusCalls(listOf(saved.id)) })
@@ -383,6 +428,7 @@ internal fun SavedCallScreen(
         saved.group.takeIf { it.isNotEmpty() }?.let { "Group" to it },
         if (saved.isHandmade) "Source" to "Written by hand" else null,
         if (original != null) "Changed" to "Edited after it was saved" else null,
+        if (workspace.mocking == null) null else saved.playFact()?.let { "Play back" to it },
     )
     CallDetails(saved.call, workspace, facts, saved.call.compareActions(workspace) + menu, isSaved = true) {
         BarAction(ToolIcons.Edit, "Edit", { edit(CallForm(collection.id, saved, saved.call, saved.group)) })

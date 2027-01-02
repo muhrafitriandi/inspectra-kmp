@@ -3,6 +3,7 @@ package io.github.muhrafitriandi.inspectra.network
 import io.github.muhrafitriandi.inspectra.core.InternalInspectraApi
 import io.github.muhrafitriandi.inspectra.core.Redaction
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /**
  * Answers a call instead of the server.
@@ -22,7 +23,10 @@ internal data class Mock(
     val answer: MockAnswer = MockAnswer(),
 )
 
-/** @property failure when set, the app gets no response, and the rest except the delay doesn't count. */
+/**
+ * @property failure when set, the app gets no response, and the rest except the delay doesn't count.
+ * @property playedFrom the collection that it comes from. Null for a mock.
+ */
 @Serializable
 @InternalInspectraApi
 public data class MockAnswer(
@@ -31,6 +35,7 @@ public data class MockAnswer(
     val headers: List<Pair<String, String>> = listOf("Content-Type" to "application/json"),
     val body: String = "",
     val delayMillis: Long = 0,
+    @Transient val playedFrom: String? = null,
 )
 
 @InternalInspectraApi

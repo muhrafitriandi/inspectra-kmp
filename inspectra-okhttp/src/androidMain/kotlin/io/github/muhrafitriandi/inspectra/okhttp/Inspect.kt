@@ -64,7 +64,7 @@ private class NetworkInterceptor(
         val mock = if (isLive) null else runBlocking { network.answerTo(request.method, url, body) }
         val ofBody = listOfNotNull(request.body?.contentType()?.let { "Content-Type" to it.toString() })
         val size = request.body.let { if (it == null) 0 else it.contentLength().takeIf { length -> length >= 0 } }
-        val recording = network.record(request.method, url, request.headers.pairs() + ofBody, body, size, isMocked = mock != null, redaction)
+        val recording = network.record(request.method, url, request.headers.pairs() + ofBody, body, size, mock, redaction)
         val start = System.nanoTime()
         try {
             val response = if (mock == null) chain.proceed(request) else chain.answer(mock)

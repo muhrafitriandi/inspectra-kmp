@@ -103,7 +103,9 @@ private fun MockList(
     val hits by tool.hits.collectAsState()
     var isNew by rememberSaveable { mutableStateOf(false) }
     var heldId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val playing by tool.playing.collectAsState()
     ScreenBar("Mocking", isFirst = true)
+    if (workspace != null) PlayBackNote(workspace)
     LazyColumn(Modifier.weight(1f)) {
         if (mocks.isEmpty()) item { EmptyNote("No mocks yet. A mock answers a call instead of the server, so you can see what the app does then.") }
         items(mocks, key = { it.id }) { mock ->
@@ -130,8 +132,16 @@ private fun MockList(
             }
         }
         if (workspace != null && collections.isNotEmpty()) {
-            item { GroupTitle("Collections", Modifier.padding(horizontal = 16.dp)) }
-            items(collections, key = { "collection ${it.id}" }) { CollectionRow(workspace, it) }
+            item {
+                GroupTitle("Play back a collection", Modifier.padding(horizontal = 16.dp))
+                Text(
+                    "All of its answers at once. Mocks go first, and calls that aren't in the collection go to the server. Tap one to see what's inside.",
+                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    InspectraTheme.colors.muted,
+                    style = InspectraTheme.small,
+                )
+            }
+            items(collections, key = { "collection ${it.id}" }) { CollectionRow(workspace, it, hasSwitch = true) }
         }
     }
     ActionBar {
@@ -140,9 +150,10 @@ private fun MockList(
             if (mocks.isNotEmpty()) BarAction(ToolIcons.Share, "Share", { workspace.mocksForm = ShareMocksForm(mocks) })
             BarAction(ToolIcons.File, "Import", { workspace.import(host) })
         }
-        if (mocks.any { it.isOn }) {
+        if (mocks.any { it.isOn } || playing != null) {
             BarAction(ToolIcons.Pause, "All off", {
                 tool.allOff()
+                workspace?.playBack?.play(null)
                 host.message("Everything goes to the server again")
             })
         }

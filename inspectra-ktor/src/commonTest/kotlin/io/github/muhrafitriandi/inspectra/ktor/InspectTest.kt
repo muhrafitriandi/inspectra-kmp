@@ -173,6 +173,23 @@ class InspectTest {
         },
     )
 
+    /** As it would have been saved in an earlier run of the app. */
+    private fun startPlayingBack(calls: String) {
+        startMocking("[]")
+        val files = mapOf("play-back" to "1", "collection-1" to """{"format":"inspectra-collection","version":1,"name":"Sprint","calls":[$calls]}""")
+        network.start(
+            object : ToolStorage {
+                override fun names() = files.keys.toList()
+
+                override fun read(name: String) = files[name]
+
+                override fun write(name: String, text: String) = Unit
+
+                override fun delete(name: String) = Unit
+            },
+        )
+    }
+
     /** The log is written a moment after the app has its answer. Oldest first. */
     private suspend fun ended(count: Int): List<NetworkCall> = network.calls.first { calls -> calls.size == count && calls.none { it.outcome == Outcome.InProgress } }.reversed()
 
@@ -370,6 +387,16 @@ class InspectTest {
         assertEquals(listOf(true, true, false), calls.map { it.isMocked })
         assertEquals(listOf(Outcome.Done, Outcome.Done, Outcome.Done), calls.map { it.outcome })
         assertEquals(10L, calls.first().responseBody?.size)
+    }
+
+    @Test
+    fun a_collection_answers_and_the_server_does_the_rest() = withServer { url ->
+        startPlayingBack("""{"method":"GET","host":"https://live.example","path":"/json","response":{"status":418,"headers":["X-A: 1"],"body":{"price":1.50}}}""")
+        val response = get("$url/json?page=1")
+        assertEquals(418 to "1", response.status.value to response.headers["X-A"])
+        assertEquals("""{"price":1.50}""", response.bodyAsText())
+        assertEquals("real", post("$url/echo") { setBody("real") }.bodyAsText())
+        assertEquals(listOf("Sprint", null), ended(2).map { it.playedFrom })
     }
 
     /** Some backends answer with their own. The mock editor allows them, so they must reach the app. */

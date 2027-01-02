@@ -5,6 +5,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -277,5 +278,77 @@ class CollectionsUiTest {
         onNodeWithText("Save").assertDoesNotExist()
         assertNull(network.collections.all.value)
         assertNotNull(network.calls.value.single().responseBody)
+    }
+
+    private fun saveHidden() {
+        val calls = network.calls.value
+        network.collections.add(
+            CallCollection(0, "Sprint 10").plus(
+                calls.mapIndexed { index, call ->
+                    if (index ==
+                        0
+                    ) {
+                        call.copy(responseBody = NetworkBody("""{"token":"•••"}""", 15, null))
+                    } else {
+                        call
+                    }
+                },
+            ),
+        )
+    }
+
+    @Test
+    fun a_collection_is_played_back_from_mocking() = runComposeUiTest {
+        start("/menu", "/orders", isMocking = true)
+        saveHidden()
+        waitFor("Play back a collection")
+        onNode(isToggleable() and hasContentDescription("Play back Sprint 10")).performClick()
+        waitFor("The button shows PLAY")
+        waitFor("1 call answered by it")
+        waitUntil { mocking.buttonNote.value == "PLAY" }
+        onNodeWithText("Stop").performClick()
+        waitUntil { mocking.buttonNote.value == null }
+        onNodeWithText("Undo").performClick()
+        waitUntil { mocking.buttonNote.value == "PLAY" }
+        onNodeWithText("All off").performClick()
+        waitUntil { mocking.buttonNote.value == null }
+    }
+
+    @Test
+    fun a_collection_says_what_the_server_answers() = runComposeUiTest {
+        start("/menu", "/orders")
+        saveHidden()
+        onNodeWithText("Collections").performClick()
+        onNodeWithText("Sprint 10").performClick()
+        onNode(isToggleable() and hasContentDescription("Play back")).performClick()
+        waitUntil { network.playBack.current.value != null }
+        onNodeWithText("1 call goes to the server meanwhile", substring = true).assertExists()
+        scrollTo(hasText("the server answers", substring = true))
+        onNodeWithText("/orders").performClick()
+        waitFor("The server answers: the answer has hidden values")
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Play back anyway").performClick()
+        waitFor("Played anyway")
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Let the server answer").assertExists()
+    }
+
+    @Test
+    fun deleting_a_collection_stops_it() = runComposeUiTest {
+        start("/menu")
+        saveHidden()
+        network.playBack.play(collections.single().id)
+        onNodeWithText("Collections").performClick()
+        waitFor("Playing back Sprint 10")
+        onNodeWithText("Hold a collection", substring = true).assertExists()
+        onAllNodes(hasText("Sprint 10") and hasClickAction()).onFirst().performTouchInput { longClick() }
+        onNodeWithText("Delete").performClick()
+        waitFor("The server answers again")
+        waitUntil { network.playBack.current.value == null }
+        network.collections.add(CallCollection(0, "Another one"))
+        waitForIdle()
+        assertNull(network.playBack.current.value)
+        onNodeWithText("Undo").performClick()
+        waitUntil { network.playBack.current.value?.name == "Sprint 10" }
     }
 }

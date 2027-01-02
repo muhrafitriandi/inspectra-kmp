@@ -21,6 +21,8 @@ public data class NetworkCall(
     val duration: Duration? = null,
     /** A mock answered, not the server. */
     val isMocked: Boolean = false,
+    /** The collection that the mocked answer comes from. Null for a single mock. */
+    val playedFrom: String? = null,
 )
 
 @InternalInspectraApi

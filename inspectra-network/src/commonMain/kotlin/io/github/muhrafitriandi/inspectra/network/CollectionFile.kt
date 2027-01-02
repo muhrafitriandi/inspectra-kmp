@@ -78,6 +78,7 @@ internal object CollectionFile {
         if (group.isNotEmpty()) put("group", group)
         putCall(call, hosts)
         if (isHandmade) put("handmade", true)
+        if (isStored && isPlayedAnyway) put("playedAnyway", true)
         if (isStored && original != null) putJsonObject("original") { putCall(original, hosts) }
     }
 
@@ -152,7 +153,7 @@ internal object CollectionFile {
     ): SavedCall {
         if (json !is JsonObject) throw UnreadableFile("$place isn't a call.")
         val original = (json["original"] as? JsonObject)?.let { readCall(id, it, hosts, place) }
-        return SavedCall(readCall(id, json, hosts, place), json.text("group").orEmpty(), original, json.isTrue("handmade"))
+        return SavedCall(readCall(id, json, hosts, place), json.text("group").orEmpty(), original, json.isTrue("handmade"), json.isTrue("playedAnyway"))
     }
 
     private fun readCall(
