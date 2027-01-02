@@ -145,7 +145,7 @@ final class FloatingButtonTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Tool content"].waitForExistence(timeout: 10))
         app.buttons["Back"].tap()
         app.buttons["Settings"].tap()
-        let hide = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Hide until the app is opened again'")).firstMatch
+        let hide = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Hide: until the app is opened again'")).firstMatch
         XCTAssertTrue(hide.waitForExistence(timeout: 10))
         shoot("ios-settings")
         hide.tap()
