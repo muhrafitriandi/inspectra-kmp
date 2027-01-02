@@ -6,11 +6,13 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ShortcutManager
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.view.MotionEvent
 import android.view.WindowInsets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
@@ -57,6 +59,15 @@ class FloatingButtonTest {
     }
 
     private inline fun <reified A : Activity> on(block: (ActivityScenario<A>) -> Unit) = ActivityScenario.launch(A::class.java).use(block)
+
+    private fun waitFor(what: String, condition: () -> Boolean) {
+        val end = SystemClock.uptimeMillis() + 10_000
+        while (!condition()) {
+            if (SystemClock.uptimeMillis() > end) screenshot("failed-${System.currentTimeMillis()}")
+            assertTrue(what, SystemClock.uptimeMillis() <= end)
+            SystemClock.sleep(50)
+        }
+    }
 
     private fun screenshot(name: String) {
         device.takeScreenshot(File(instrumentation.targetContext.getExternalFilesDir(null), "$name.png"))
@@ -359,10 +370,10 @@ class FloatingButtonTest {
     fun the_share_sheet_opens() = on<ComposeActivity> { scenario ->
         find(button)
         scenario.onActivity { activity -> MainScope().launch { activity.share(SharedContent(text = "Hello from the test")) } }
-        // The system's own screen: another package, whose name depends on the version of Android.
-        assertTrue(device.wait(Until.gone(button), 10_000))
+        // The system's own screen. On older versions of Android, the button can still be seen above it.
+        waitFor("the sheet takes over") { scenario.state != Lifecycle.State.RESUMED }
         screenshot("share")
         device.pressBack()
-        find(button)
+        waitFor("the app is back") { scenario.state == Lifecycle.State.RESUMED }
     }
 }
