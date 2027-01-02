@@ -1,12 +1,29 @@
 # Add Inspectra to an app
 
-Inspectra isn't on Maven Central yet. To use it from another project on your computer, publish it there:
+The snapshot `0.1.0-SNAPSHOT` is on GitHub Packages, which wants a token even for a public library:
 
-```bash
-./gradlew publishToMavenLocal
-```
+1. Create a [classic personal access token](https://github.com/settings/tokens) with only `read:packages`. Put it in `~/.gradle/gradle.properties`, never in the project. CI gets the same two values as `ORG_GRADLE_PROJECT_InspectraUsername` and `ORG_GRADLE_PROJECT_InspectraPassword`:
 
-Then add `mavenLocal()` to the repositories in that project's `settings.gradle.kts`. The version is `0.1.0-SNAPSHOT`. The iOS targets are `iosArm64` and `iosSimulatorArm64`.
+   ```properties
+   InspectraUsername=your-github-name
+   InspectraPassword=the-token
+   ```
+
+2. Add the repository in the project's `settings.gradle.kts`:
+
+   ```kotlin
+   dependencyResolutionManagement {
+       repositories {
+           maven("https://maven.pkg.github.com/muhrafitriandi/inspectra-kmp") {
+               name = "Inspectra"
+               credentials(PasswordCredentials::class)
+               content { includeGroup("io.github.muhrafitriandi.inspectra") }
+           }
+       }
+   }
+   ```
+
+To try a change of your own instead, run `./gradlew publishToMavenLocal` here and use `mavenLocal()`. The iOS targets are `iosArm64` and `iosSimulatorArm64`. Apps need Kotlin 2.4 or newer.
 
 Three rules keep Inspectra out of store builds:
 1. Shared code never mentions Inspectra.
