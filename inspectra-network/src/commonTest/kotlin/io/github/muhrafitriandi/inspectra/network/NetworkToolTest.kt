@@ -18,6 +18,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 class NetworkToolTest {
     private fun tool(limits: NetworkTool.Limits = NetworkTool.Limits(), dispatcher: CoroutineDispatcher = Dispatchers.Unconfined) = NetworkTool(mocking = null, limits, dispatcher)
@@ -259,5 +262,16 @@ class NetworkToolTest {
         tool.record("GET", "https://a.b/second", emptyList(), ByteArray(0)).failed(IllegalStateException("x"))
         assertEquals(listOf("https://a.b/second" to Outcome.Failed("IllegalStateException: x"), "https://a.b/first" to Outcome.Done), tool.calls.value.map { it.url to it.outcome })
         assertEquals(ToolStatus("2 calls, 1 with problems", Tone.Bad, problems = 1), tool.status.value)
+    }
+
+    @Test
+    fun calls_in_the_same_moment_have_an_order() {
+        val moment = Instant.fromEpochSeconds(1_000_000)
+        val second = moment.after(moment)
+        val third = moment.after(second)
+        assertTrue(moment < second && second < third)
+        assertEquals(moment, moment.after(null))
+        assertEquals(moment, moment.after(moment - 1.seconds))
+        assertEquals(moment, moment.after(moment + 1.hours), "the clock was set back")
     }
 }
