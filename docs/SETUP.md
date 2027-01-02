@@ -134,6 +134,17 @@ A collection is a named set of calls that stays on the phone, such as the ones o
 
 Only what you save is written to the phone. Secrets are masked before that, and it isn't part of a backup.
 
+## Compare two calls
+
+"Compare" in the menu of a call finds the other one by itself: for a failed call the newest that worked, otherwise the one before it. Pick another with "Change", or select two calls in the list.
+
+- **The answer comes first:** what became of the status, how many things the app sent differently, and which of these the error names. That is a hint from the names in the error, not a proof.
+- **Changes** are told by name. Items of a list are found by their id, so one new item doesn't make all the others look different. **JSON, line by line** shows the same as Git would.
+- **What changes with every call is left out,** such as dates, request ids and trace ids. Tap a change to leave out one more, for that endpoint.
+- A value that is masked in both calls may have changed. Inspectra says so, because it can't tell.
+
+"Share" sends the changes as Markdown, without secrets and without what looks personal.
+
 ## Check the store build
 
 ```bash

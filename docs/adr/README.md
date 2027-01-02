@@ -17,5 +17,6 @@ Records 0001 to 0004 answer the questions of Phase 0. All its proofs passed toge
 | [0011](0011-mock-editor.md) | What may a mock answer, and how is its body edited? | With anything HTTP allows; as fields or as JSON, which are two views of one text |
 | [0012](0012-sharing.md) | How do calls leave the phone? | Through the share sheet of the system, in five formats, without what looks personal |
 | [0013](0013-collections.md) | How are calls kept? | In collections that someone saves to, one file each, in the format that is shared |
+| [0014](0014-compare.md) | What is different in two calls? | What was added, removed and changed by name, without what changes every time |
 
 Nothing ran on a real device yet: [the checklist](../IPHONE-CHECK.md). The throwaway code of Phase 0 is in the history, under [`spikes/` at `d3a5e6c`](https://github.com/muhrafitriandi/inspectra-kmp/tree/d3a5e6c/spikes).

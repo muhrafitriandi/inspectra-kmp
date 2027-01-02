@@ -70,7 +70,12 @@ public class NetworkTool internal constructor(
     internal var redaction = Redaction.Default
         private set
 
-    override fun start(storage: ToolStorage): Unit = collections.start(storage)
+    private val leftOut = LeftOut(worker)
+
+    override fun start(storage: ToolStorage) {
+        collections.start(storage)
+        leftOut.start(storage)
+    }
 
     /** In bytes. A larger body is not kept, so an adapter needn't read it. */
     public val bodyLimit: Int get() = limits.body
@@ -150,7 +155,7 @@ public class NetworkTool internal constructor(
         }
     }
 
-    private fun workspace(onMock: (MockForm) -> Unit) = Workspace(collections, log, mocking, { redaction }, onMock)
+    private fun workspace(onMock: (MockForm) -> Unit) = Workspace(collections, log, mocking, { redaction }, onMock, leftOut)
 
     @Composable
     override fun Content() {

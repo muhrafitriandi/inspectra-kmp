@@ -30,6 +30,8 @@ public object ToolIcons {
     public val Group: ImageVector = icon("M3 7V5h7l2 2h9v12H3z")
     public val Save: ImageVector = icon("M6 4h12v16l-6-4-6 4z")
     public val Edit: ImageVector = icon("M4 20l1-4L16 5l3 3L8 19zM14 7l3 3")
+    public val Compare: ImageVector = icon("M7 4v16M17 4v16M4 8h6M14 16h6M14 8h6")
+    public val Swap: ImageVector = icon("M4 8h15l-4-4M20 16H5l4 4")
     public val Share: ImageVector = icon("M12 3v12M7.5 7.5L12 3l4.5 4.5M5 12v8h14v-8")
     public val File: ImageVector = icon("M6 3h8l4 4v14H6zM14 3v4h4")
     public val Select: ImageVector = icon("M4 6h3v3H4zM4 15h3v3H4zM11 7.5h9M11 16.5h9")

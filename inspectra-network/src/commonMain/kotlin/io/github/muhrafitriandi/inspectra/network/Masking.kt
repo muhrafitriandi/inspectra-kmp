@@ -48,7 +48,7 @@ internal class Masking(private val redaction: Redaction) {
         return when {
             json == jsonOrNull(text)?.toString() -> text
             json != null -> prettyJson(json) ?: json
-            Form.matches(text) -> redaction.query(text)
+            FormText.matches(text) -> redaction.query(text)
             else -> redaction.urlsIn(text)
         }
     }
@@ -75,10 +75,6 @@ internal class Masking(private val redaction: Redaction) {
         redaction.json(text)?.let { return NetworkBody(it, size, null) }
         val isJson = type != null && type.endsWith("json")
         return hidden(if (isJson) "Not valid JSON, so it can't be masked" else "${type ?: "Text without a type"} can't be masked, so it isn't shown")
-    }
-
-    private companion object {
-        val Form = Regex("""[^=&\s]+=[^&\s]*(&[^=&\s]+=[^&\s]*)*""")
     }
 
     private fun List<Pair<String, String>>.valueOf(name: String) = firstOrNull { it.first.equals(name, ignoreCase = true) }?.second

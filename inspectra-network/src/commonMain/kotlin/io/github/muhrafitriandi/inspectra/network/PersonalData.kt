@@ -102,7 +102,7 @@ internal class PersonalData(private val hasStandIns: Boolean = false) {
         if ('=' !in pair || hide(name, value, hidden) == value) pair else "$name=${Redaction.MASK}"
     }
 
-    private fun hide(element: JsonElement, hidden: Set<PersonalKind>): JsonElement = when (element) {
+    fun hide(element: JsonElement, hidden: Set<PersonalKind>): JsonElement = when (element) {
         is JsonObject -> JsonObject(element.mapValues { (name, value) -> hide(name, value, hidden) })
         is JsonArray -> JsonArray(element.map { hide(it, hidden) })
         is JsonPrimitive -> element
