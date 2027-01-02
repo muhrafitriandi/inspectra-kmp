@@ -332,8 +332,12 @@ class FloatingButtonTest {
     fun the_share_sheet_opens() = on<ComposeActivity> { scenario ->
         find(button)
         scenario.onActivity { activity -> MainScope().launch { activity.share(SharedContent(text = "Hello from the test")) } }
-        // The system's own screen. On older versions of Android, the button can still be seen above it.
-        waitFor("the sheet takes over") { scenario.state != Lifecycle.State.RESUMED }
+        // The system's own screen. On older versions of Android, the button can still be seen above it. The app is paused a
+        // moment before the sheet has the focus, and until then nothing would get the press of "Back".
+        waitFor("the sheet takes over") {
+            val focused = instrumentation.uiAutomation.rootInActiveWindow?.packageName
+            scenario.state != Lifecycle.State.RESUMED && focused != null && focused != instrumentation.targetContext.packageName
+        }
         screenshot("share")
         device.pressBack()
         waitFor("the app is back") { scenario.state == Lifecycle.State.RESUMED }
