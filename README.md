@@ -2,7 +2,7 @@
 
 A library that adds an in-app toolbox for developers and testers of Kotlin Multiplatform apps (Android and iOS) to an app: a floating button opens a panel with tools. Debug builds get the toolbox, release builds get an empty function.
 
-**Status:** two tools work: a network inspector and API mocking, for Ktor and OkHttp. Not on Maven Central yet.
+**Status:** two tools work: a network inspector and API mocking, for Ktor and OkHttp. The first version, `0.1.0-alpha01`, is on Maven Central. It hasn't been tried in a real app or on a real iPhone yet.
 
 - [Add it to an app](docs/SETUP.md)
 - [Plan](docs/PLAN.md): feasibility, architecture, roadmap

@@ -4,7 +4,7 @@ Debug builds get the real library and release builds an empty one. You add the d
 
 Needs Kotlin 2.4 or newer, and Ktor 3.3.3 or OkHttp 4.12 or newer. The iOS targets are `iosArm64` and `iosSimulatorArm64`.
 
-It comes from Maven Central, so a project with `mavenCentral()` needs no other repository. **The first version, `0.1.0-alpha01`, isn't published yet.** To try it now, or a change of your own, run `./gradlew publishToMavenLocal` in this repository and add `mavenLocal()` to your project's repositories.
+It comes from Maven Central, so a project with `mavenCentral()` needs no other repository. To try a change of your own, run `./gradlew publishToMavenLocal` in this repository and add `mavenLocal()` to your project's repositories.
 
 ## Version catalog
 
