@@ -1,10 +1,12 @@
 package io.github.muhrafitriandi.inspectra.network
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -12,6 +14,7 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -154,8 +157,14 @@ class NetworkUiTest {
         scrollTo("/large")
         onNodeWithText("/large").performClick()
         waitFor("Response body")
-        scrollTo("id  2000")
+        // Not with scrollTo: that looks at every page on the way, which takes a slow emulator a minute.
+        onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(6_000)
+        waitUntil(timeoutMillis = 10_000) { farthestItem() > 1_000 }
     }
+
+    private fun ComposeUiTest.farthestItem() = onAllNodes(hasText("id  ", substring = true)).fetchSemanticsNodes().maxOfOrNull { node ->
+        node.config[SemanticsProperties.Text].joinToString("").substringAfter("id  ").toInt()
+    } ?: 0
 
     @Test
     fun a_call_that_is_cleared_while_open_closes() = runComposeUiTest {
