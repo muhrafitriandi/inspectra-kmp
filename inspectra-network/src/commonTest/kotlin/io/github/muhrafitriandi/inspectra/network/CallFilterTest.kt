@@ -77,4 +77,11 @@ class CallFilterTest {
         assertEquals(listOf("2xx 3", "200 2", "201 1", "4xx 1", "404 1", "Failed, no answer 1", "Still running 1"), options.map { "${it.key} ${it.count}" })
         assertEquals(listOf("GET 2", "POST 1"), methodOptions(calls).map { "${it.key} ${it.count}" })
     }
+
+    @Test
+    fun a_mocked_call_counts_by_its_status_and_as_mocked() {
+        val mocked = call(id = 4).copy(isMocked = true)
+        assertEquals(listOf("200", "2xx", CallFilter.MOCKED), mocked.statusKeys())
+        assertEquals(listOf(4L), CallFilter(statuses = setOf(CallFilter.MOCKED)).find(calls + mocked).map { it.call.id })
+    }
 }
