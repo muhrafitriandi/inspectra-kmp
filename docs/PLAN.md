@@ -237,7 +237,7 @@ For OkHttp, an application interceptor can answer without calling `proceed()`. I
 - **Versioning:** one version for all modules, starting at 0.x, with a BOM. `explicitApi()` from day one; Kotlin's ABI check (`checkKotlinAbi`, whose configuration block still needs an opt-in) from the first snapshot.
 - **Compatibility:** iOS libraries can't be used by apps on an older Kotlin than they were built with. Build on a stated minimum and test against the latest.
 - **Platforms:** Android (minSdk 24 proposed), `iosArm64`, `iosSimulatorArm64`.
-- **Publishing:** Maven Central for 1.0. Snapshots go to GitHub Packages, which needs no account or signing keys, but asks apps for a token. Licence: Apache 2.0. Any host can build the Apple artifacts while there is no cinterop or CocoaPods **[source]**, but testing needs a Mac. Publish everything from a single host.
+- **Publishing:** Maven Central ([0009](adr/0009-maven-central.md)). Licence: Apache 2.0. Any host can build the Apple artifacts while there is no cinterop or CocoaPods **[source]**, but testing needs a Mac. Publish everything from a single host.
 
 ## 10. Roadmap
 
