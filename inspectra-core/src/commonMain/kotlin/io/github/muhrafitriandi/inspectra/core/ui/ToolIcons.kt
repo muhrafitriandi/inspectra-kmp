@@ -26,6 +26,7 @@ public object ToolIcons {
     public val Trash: ImageVector = icon("M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13")
     public val Settings: ImageVector = icon("M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4")
     public val Network: ImageVector = icon("M4 8h13l-3-3M20 16H7l3 3")
+    public val Plus: ImageVector = icon("M12 5v14M5 12h14")
     public val Mock: ImageVector = icon("M5 4h14v16H5zM9 9h6M9 13h6")
     public val Braces: ImageVector = icon("M9 4H8a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h1M15 4h1a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-1")
 

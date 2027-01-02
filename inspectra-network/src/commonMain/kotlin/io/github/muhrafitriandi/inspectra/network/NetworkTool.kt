@@ -63,6 +63,10 @@ public class NetworkTool internal constructor(
 
     override val status: StateFlow<ToolStatus?> = combine(log, paused, ::statusOf).stateIn(worker, SharingStarted.Eagerly, statusOf(emptyList(), isPaused = false))
 
+    init {
+        mocking?.recorded = log
+    }
+
     /** In bytes. A larger body is not kept, so an adapter needn't read it. */
     public val bodyLimit: Int get() = limits.body
 

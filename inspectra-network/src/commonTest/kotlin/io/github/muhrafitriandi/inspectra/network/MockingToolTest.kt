@@ -3,6 +3,8 @@ package io.github.muhrafitriandi.inspectra.network
 import io.github.muhrafitriandi.inspectra.core.Tone
 import io.github.muhrafitriandi.inspectra.core.ToolStorage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -57,6 +59,37 @@ class MockingToolTest {
     }
 
     @Test
+    fun a_copy_stands_below_and_waits() {
+        val tool = tool()
+        tool.save(mock(1))
+        tool.save(mock(2, status = 500))
+        tool.duplicate(mock(2, status = 500))
+        assertEquals(listOf(2L to true, 3L to false, 1L to true), tool.mocks.value?.map { it.id to it.isOn })
+    }
+
+    @Test
+    fun a_deleted_mock_comes_back_where_it_was() {
+        val tool = tool()
+        listOf(1L, 2, 3).forEach { tool.save(mock(it)) }
+        tool.delete(2)
+        tool.restore(mock(2), 1)
+        assertEquals(listOf(3L, 2, 1), tool.mocks.value?.map { it.id })
+        tool.delete(1)
+        tool.delete(2)
+        tool.restore(mock(1), 2)
+        assertEquals(listOf(3L, 1), tool.mocks.value?.map { it.id }, "the list got shorter meanwhile")
+    }
+
+    @Test
+    fun counts_how_often_a_mock_answered() = runTest {
+        val tool = tool()
+        tool.save(mock(1))
+        repeat(2) { tool.answer() }
+        tool.answer("https://a.b/other")
+        assertEquals(mapOf(1L to 2), tool.hits.value)
+    }
+
+    @Test
     fun mocks_survive_a_restart() = runTest {
         val storage = FakeStorage()
         val answer = MockAnswer(MockFailure.Timeout, 503, listOf("X" to "\"1\""), "{\n}", 900)
@@ -95,7 +128,9 @@ class MockingToolTest {
 
     @Test
     fun storage_that_cannot_be_read_leaves_the_app_working() = runTest {
-        assertNull(tool(FakeStorage("{not a list")).answer())
+        val unreadable = FakeStorage("{not a list")
+        assertNull(tool(unreadable).answer())
+        assertEquals("{not a list", unreadable.text, "not overwritten by only looking")
         val tool = tool(FakeStorage(broken = true))
         assertNull(tool.answer())
         tool.save(mock(1))
@@ -129,5 +164,21 @@ class MockingToolTest {
         assertEquals("1 mock on" to Tone.Active, status())
         tool.allOff()
         assertEquals("2 mocks, all off" to Tone.Neutral, status())
+    }
+
+    @Test
+    fun what_is_saved_while_the_mocks_are_read_keeps_its_order() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val storage = FakeStorage("""[{"id":1,"url":"/old"}]""")
+        val tool = MockingTool(dispatcher).apply { start(storage) }
+        tool.save(mock(2))
+        // The very moment in which they are read, as from another thread.
+        backgroundScope.launch(Dispatchers.Unconfined) {
+            tool.mocks.first { it != null }
+            tool.save(mock(3))
+        }
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf(3L, 2, 1), tool.mocks.value?.map { it.id })
+        assertEquals(listOf(3L, 2, 1), tool(storage).mocks.value?.map { it.id }, "saved like that too")
     }
 }

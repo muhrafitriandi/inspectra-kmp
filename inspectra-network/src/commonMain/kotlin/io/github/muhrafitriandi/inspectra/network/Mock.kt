@@ -8,7 +8,8 @@ import kotlinx.serialization.Serializable
  * Answers a call instead of the server.
  *
  * @property method null for every method.
- * @property url without a query, or with the parameters that matter. A `*` stands for any text.
+ * @property url without a query, or with the parameters that matter. A `*` stands for any text. With a `/` in front it is a path, and
+ * fits every server.
  * @property bodyContains empty for every body.
  */
 @Serializable
@@ -47,7 +48,8 @@ private fun urlMatches(pattern: String, url: String): Boolean {
     val address = url.substringBefore('#')
     val parameters = address.substringAfter('?', "").split('&')
     val wanted = pattern.substringAfter('?', "").split('&').filter { it.isNotEmpty() }
-    return textMatches(pattern.substringBefore('?'), address.substringBefore('?').withoutUser()) &&
+    val target = if (pattern.startsWith('/')) Address(url).path else address.substringBefore('?').withoutUser()
+    return textMatches(pattern.substringBefore('?'), target) &&
         wanted.all { parameter -> parameters.any { textMatches(parameter, it) } }
 }
 
@@ -85,8 +87,7 @@ internal fun NetworkCall.toMock(id: Long): Mock {
     }
     val headers = responseHeaders.filterNot { (name, value) -> Redaction.MASK in value || name.lowercase() in OfTheOriginalBody + ForCaches }
     val body = responseBody?.text?.let { prettyJson(it) ?: it }.orEmpty()
-    val address = url.substringBefore('#').substringBefore('?').withoutUser()
-    return Mock(id, method = method, url = address, answer = MockAnswer(failure, status ?: 200, headers, body))
+    return Mock(id, method = method, url = address.path, answer = MockAnswer(failure, status ?: 200, headers, body))
 }
 
 /** They describe the body as it was sent, which isn't the one that a mock answers with. */

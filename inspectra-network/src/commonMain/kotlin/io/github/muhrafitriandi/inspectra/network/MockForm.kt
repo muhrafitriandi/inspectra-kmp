@@ -4,14 +4,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.muhrafitriandi.inspectra.core.Redaction
+import io.github.muhrafitriandi.inspectra.core.Tone
+
+/** What a field says about its value. A mistake keeps the mock from being saved. */
+internal data class FieldNote(
+    val text: String,
+    val tone: Tone = Tone.Neutral,
+    val isMistake: Boolean = false,
+)
 
 /**
  * A mock while someone edits it. The tool holds it, not the screen: a body can be too large for Android's saved state, and it has
  * to survive a rotation.
+ *
+ * @property recorded the answer of the call it is made from.
  */
 internal class MockForm(
     private val mock: Mock,
     val isNew: Boolean = false,
+    val recorded: MockAnswer? = null,
     /** Something about the call it was made from. */
     val hint: String? = null,
 ) {
@@ -21,41 +32,109 @@ internal class MockForm(
     var failure by mutableStateOf(mock.answer.failure)
     var status by mutableStateOf(mock.answer.status.toString())
     var headers by mutableStateOf(mock.answer.headers.joinToString("\n") { (name, value) -> "$name: $value" })
-    var body by mutableStateOf(mock.answer.body)
-    var delay by mutableStateOf(mock.answer.delayMillis.toString())
+    val body = BodyState(mock.answer.body)
+    var delay by mutableStateOf(mock.answer.delayMillis.takeIf { it > 0 }?.toString().orEmpty())
 
-    /** Mistakes show after the first try to save, not while typing. */
-    var showErrors by mutableStateOf(false)
+    /** The field that is being added or changed. */
+    var field by mutableStateOf<FieldForm?>(null)
 
     val id: Long get() = mock.id
 
-    val urlError: String?
-        get() = if (url.trim().startsWith("http") || url.trim().startsWith("*")) null else "Start with https:// or *"
+    private val wantedMethod get() = method.trim().uppercase()
 
-    val statusError: String?
-        get() = if (failure != null || statusValue() != null) null else "A number from 200 to 599"
+    fun methodNote(): FieldNote? = when {
+        !Token.matches(wantedMethod) -> FieldNote("Letters, digits and dashes, no spaces", Tone.Bad, isMistake = true)
+        wantedMethod.isNotEmpty() && Methods.none { it.first == wantedMethod } -> FieldNote("Custom method")
+        else -> null
+    }
 
-    val headersError: String?
-        get() = if (failure != null || headerValues() != null) null else "One \"Name: value\" a line, without special characters"
+    /** @param calls what was recorded, to try the mock on. */
+    fun urlNote(calls: List<NetworkCall>): FieldNote {
+        val pattern = url.trim()
+        if (listOf("/", "*", "http://", "https://").none { pattern.startsWith(it, ignoreCase = true) }) return FieldNote("Start with /, https:// or *", Tone.Bad, isMistake = true)
+        if (pattern.any { it.isWhitespace() }) return FieldNote("An address has no spaces", Tone.Bad, isMistake = true)
+        val draft = mock.copy(method = wantedMethod.ifEmpty { null }, url = pattern, bodyContains = bodyContains)
+        val fitting = calls.filter { draft.matches(it.method, it.url, it.requestBody.text?.encodeToByteArray()) }
+        if (fitting.isEmpty()) return FieldNote("Fits none of the recorded calls. It can still fit a later one.")
+        val names = fitting.map { "${it.method} ${it.address.path}" }.distinct()
+        return FieldNote("Fits ${fitting.size} of the recorded calls: ${names.take(2).joinToString()}${if (names.size > 2) "…" else ""}", Tone.Good)
+    }
 
-    val delayError: String?
-        get() = if (delayValue() != null) null else "A number up to $MAX_DELAY_MILLIS"
+    fun statusNote(): FieldNote {
+        val value = status.trim().toIntOrNull()
+        return when {
+            status.isBlank() -> FieldNote("Pick one or type a number", Tone.Bad, isMistake = true)
+            value in 100..199 -> FieldNote("1xx only announces an answer, it never is one. Use 200 or higher", Tone.Bad, isMistake = true)
+            value !in 200..999 -> FieldNote("A number from 200 to 999", Tone.Bad, isMistake = true)
+            else -> StatusNames[value]?.let { FieldNote(it, toneOf(value!!)) } ?: FieldNote("Custom status")
+        }
+    }
+
+    fun delayNote(): FieldNote? {
+        val value = delayValue() ?: return FieldNote("A number from 0 to 600,000", Tone.Bad, isMistake = true)
+        val late = if (value >= 15_000) ". The app may give up first, if its own timeout is shorter" else ""
+        return when {
+            value == 0L -> FieldNote("Answers at once")
+            value < 1_000 -> null
+            else -> FieldNote("${delayText(value)}$late")
+        }
+    }
+
+    fun headersNote(): FieldNote? = if (headerValues() == null) FieldNote("One \"Name: value\" a line, without special characters", Tone.Bad, isMistake = true) else null
+
+    /** About what the app gets, which isn't always what stands here. */
+    fun bodyNote(): FieldNote? {
+        val value = status.trim().toIntOrNull()
+        val text = body.text
+        return when {
+            wantedMethod == "HEAD" -> FieldNote("An answer to HEAD never has a body. The app gets none.")
+            value in NoBody -> FieldNote("An answer with $value never has a body. The app gets none.")
+            body.mistake != null -> FieldNote("Mistake in ${body.mistake}. The app gets it exactly like this.", Tone.Warning)
+            Redaction.MASK in text -> FieldNote("Hidden values are still hidden in this body. Replace them if the app needs them.", Tone.Warning)
+            else -> null
+        }
+    }
+
+    /** The first thing that is wrong. A failure has no status and no headers. */
+    fun problem(): String? = (listOf(methodNote(), urlNote(emptyList()), delayNote()) + if (failure == null) listOf(statusNote(), headersNote()) else emptyList())
+        .firstOrNull { it?.isMistake == true }
+        ?.text
 
     /** Null when something is wrong. */
     fun toMock(): Mock? {
-        if (listOfNotNull(urlError, statusError, headersError, delayError).isNotEmpty()) return null
-        // What a failure doesn't use stays as far as it makes sense, for when it becomes a response again.
-        val answer = MockAnswer(
-            failure = failure,
-            status = statusValue() ?: mock.answer.status,
-            headers = headerValues() ?: mock.answer.headers,
-            body = body,
-            delayMillis = delayValue() ?: 0,
-        )
-        return mock.copy(method = method.trim().uppercase().ifEmpty { null }, url = url.trim(), bodyContains = bodyContains, answer = answer)
+        if (problem() != null) return null
+        return mock.copy(method = wantedMethod.ifEmpty { null }, url = url.trim(), bodyContains = bodyContains, answer = answer())
     }
 
-    private fun statusValue() = status.trim().toIntOrNull()?.takeIf { it in 200..599 }
+    /** What a failure doesn't use stays as far as it makes sense, for when it becomes a response again. */
+    private fun answer() = MockAnswer(
+        failure = failure,
+        status = status.trim().toIntOrNull()?.takeIf { it in 200..999 } ?: mock.answer.status,
+        headers = headerValues() ?: mock.answer.headers,
+        body = body.text,
+        delayMillis = delayValue() ?: 0,
+    )
+
+    /** Only those that make sense here, with what they would answer. */
+    private fun situations() = answer().let { current -> Situation.entries.mapNotNull { situation -> situation.answer(current, recorded)?.let { situation to it } } }
+
+    /** The situations to choose from, and the one that the form is in now. */
+    fun choices(): Pair<List<Situation>, Situation?> = situations().let { all ->
+        val current = answer()
+        all.map { it.first } to all.firstOrNull { (_, answer) -> if (answer.failure != null) answer.failure == failure else answer == current }?.first
+    }
+
+    fun choose(situation: Situation) {
+        val answer = situation.answer(answer(), recorded) ?: return
+        failure = answer.failure
+        if (answer.failure != null) return
+        status = answer.status.toString()
+        headers = answer.headers.joinToString("\n") { (name, value) -> "$name: $value" }
+        body.text = answer.body
+    }
+
+    /** Whether leaving would lose something. */
+    fun isChanged(): Boolean = toMock() != mock
 
     private fun delayValue() = if (delay.isBlank()) 0 else delay.trim().toLongOrNull()?.takeIf { it in 0..MAX_DELAY_MILLIS }
 
@@ -68,17 +147,35 @@ internal class MockForm(
     private companion object {
         const val MAX_DELAY_MILLIS = 600_000L
         val Header = Regex("""([!#$%&'*+.^_`|~0-9A-Za-z-]+):[ \t]*([\t -~]*)""")
+        val Token = Regex("""[!#$%&'*+.^_`|~0-9A-Z-]*""")
+        val NoBody = setOf(204, 205, 304)
     }
 }
+
+/** With what they are for. Any other can be typed. */
+internal val Methods: List<Pair<String, String>> = listOf(
+    "GET" to "Read",
+    "POST" to "Create or act",
+    "PUT" to "Replace",
+    "PATCH" to "Change a part",
+    "DELETE" to "Remove",
+    "HEAD" to "Headers only",
+    "OPTIONS" to "Ask what is allowed",
+    "TRACE" to "Echo the request",
+    "CONNECT" to "Open a tunnel",
+)
 
 /** A form for a mock that answers as this call did. */
 internal fun NetworkCall.toMockForm(id: Long): MockForm {
     val mock = toMock(id)
-    val hint = when {
-        mock.answer.failure != null -> null
-        responseBody?.note != null -> "The body of this call wasn't kept (${responseBody.note}), so the mock starts without one."
-        Redaction.MASK in mock.answer.body -> "Masked values are still masked in this body. Replace them if the app needs them."
-        else -> null
-    }
-    return MockForm(mock, isNew = true, hint)
+    val hint = responseBody?.note?.let { "The body of this call wasn't kept ($it), so the mock starts without one." }
+    return MockForm(mock, isNew = true, mock.answer, hint)
+}
+
+/** Such as "300 ms" or "1.5 seconds". */
+internal fun delayText(millis: Long): String {
+    if (millis < 1_000) return "$millis ms"
+    val rest = (millis % 1_000).toString().padStart(3, '0').trimEnd('0')
+    val seconds = "${millis / 1_000}" + if (rest.isEmpty()) "" else ".$rest"
+    return if (seconds == "1") "1 second" else "$seconds seconds"
 }

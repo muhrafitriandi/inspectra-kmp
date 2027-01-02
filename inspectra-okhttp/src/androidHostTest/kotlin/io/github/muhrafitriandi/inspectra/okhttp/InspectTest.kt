@@ -268,6 +268,15 @@ class InspectTest {
         assertNotNull(call.duration)
     }
 
+    /** Some backends answer with their own. The mock editor allows them, so they must reach the app. */
+    @Test
+    fun a_mock_can_answer_with_any_status() {
+        val statuses = listOf(200, 204, 299, 418, 599, 600, 999)
+        startMocking(statuses.joinToString(prefix = "[", postfix = "]") { """{"id":$it,"url":"*/$it","answer":{"status":$it}}""" })
+        statuses.forEach { status -> call("/$status").execute().use { assertEquals(status, it.code) } }
+        assertEquals(statuses, ended(statuses.size).map { it.status })
+    }
+
     @Test
     fun a_mock_fails_as_the_network_does() {
         startMocking("""[{"id":1,"url":"*/json","answer":{"failure":"NoConnection"}},{"id":2,"url":"*/big","answer":{"failure":"Timeout"}}]""")

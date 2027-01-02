@@ -44,6 +44,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.muhrafitriandi.inspectra.core.LocalToolHost
@@ -87,15 +88,7 @@ internal fun NetworkScreen(
     // Gone when the call is cleared, or makes room for newer ones.
     val open = calls.firstOrNull { it.id == openId }
     if (form != null && mocking != null) {
-        ToolBackHandler { onForm(null) }
-        MockEditor(
-            form,
-            onSave = {
-                mocking.save(it)
-                onForm(null)
-            },
-            onDelete = { onForm(null) },
-        )
+        MockEditor(mocking, form, onForm)
         return
     }
     if (open != null) ToolBackHandler { openId = null }
@@ -202,11 +195,12 @@ internal fun statusOptions(calls: List<NetworkCall>): List<FilterOption> {
 }
 
 @Composable
-private fun CallRow(
+internal fun CallRow(
     found: Found,
     query: String,
     showHost: Boolean,
     isOpen: Boolean,
+    inset: Dp = 16.dp,
     onClick: () -> Unit,
 ) {
     val colors = InspectraTheme.colors
@@ -219,7 +213,7 @@ private fun CallRow(
             .fillMaxWidth()
             .background(if (isOpen) colors.surface else Color.Transparent)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(start = 16.dp, end = 16.dp, top = 10.dp),
+            .padding(start = inset, end = inset, top = 10.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(call.code, Modifier.width(column), color, maxLines = 1, style = InspectraTheme.code.copy(fontWeight = FontWeight.Bold))

@@ -65,13 +65,13 @@ internal fun treeRows(root: JsonElement, closed: Set<String> = emptySet()): List
     add(root, "", 0)
 }
 
-private fun JsonElement.children(): List<Pair<String, JsonElement>> = when (this) {
+internal fun JsonElement.children(): List<Pair<String, JsonElement>> = when (this) {
     is JsonObject -> entries.map { it.key to it.value }
     is JsonArray -> mapIndexed { index, item -> "$index" to item }
     is JsonPrimitive -> emptyList()
 }
 
-private fun sizeOf(group: JsonElement): String = when (group) {
+internal fun sizeOf(group: JsonElement): String = when (group) {
     is JsonObject -> counted(group.size, "field")
     is JsonArray -> counted(group.size, "item")
     is JsonPrimitive -> ""

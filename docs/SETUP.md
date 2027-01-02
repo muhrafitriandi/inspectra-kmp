@@ -94,7 +94,13 @@ It shows a call as the app sees it: redirects and an `Authenticator`'s second tr
 
 ## Answer calls without the server
 
-Open a call and choose "Mock", or write a mock in the Mocking tool. In its URL, `*` stands for any text, and a query counts only if you write one. The first mock from the top that is on and fits answers, with a response, "no connection" or a timeout, after a delay if you like.
+Open a call and choose "Mock", or press "New mock" in the Mocking tool:
+
+- **Which call:** a path such as `/v1/users` fits every server. `*` stands for any text, and a query counts only if you write one. The editor says which of the recorded calls it fits.
+- **What the app gets:** pick a situation (empty list, server error, signed out, no connection, timeout), or type any status from 200 to 999, a delay, headers and a body.
+- **The body** can be changed as fields or as JSON. Both show the same text.
+
+The first mock from the top that is on and fits answers, and "Used 3 times" says how often it did. Hold a mock to copy or delete it. Live connections such as WebSockets are never mocked.
 
 Mocks stay on after a restart. The button then says `MOCK`, and "All off" in the Mocking tool switches them off. They are saved on the device as you typed them, so keep real secrets out of them.
 

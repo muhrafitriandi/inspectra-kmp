@@ -1,6 +1,6 @@
 # Design: the hub, collections and a better mock editor
 
-Status: **waiting for review**. Date: 2 January 2027. No code has been written for it.
+Status: **approved**, with the recommended answers. Date: 2 January 2027. [Section 10](#10-order-of-work) is the order in which it is built.
 
 The look and the flows were explored in a clickable prototype, whose direction is approved. This document says what gets built, how, and in which order. The prototype isn't specification: where the two differ, this document wins, and [section 11](#11-where-this-differs-from-the-prototype) lists every difference.
 
