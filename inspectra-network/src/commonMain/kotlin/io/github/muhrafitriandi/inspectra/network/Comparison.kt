@@ -110,7 +110,13 @@ internal class Comparison(
                 before.code != after.code -> "The app sent ${counted(
                     sent,
                     "thing",
-                )} differently. The error names ${named.inWords()}, and ${if (named.size == 1) "that" else "these"} changed."
+                )} differently. The error names ${named.inWords()}, and ${if (named.size == 1) {
+                    "that"
+                } else if (named.size == 2) {
+                    "both"
+                } else {
+                    "these"
+                }} changed."
 
                 sent == 0 -> "The app sent the same, and got another answer."
 
@@ -177,8 +183,34 @@ private val EveryTimeFields = Regex("traceid|requestid|correlationid|timestamp|s
 
 /** A value in one line. */
 internal fun JsonElement?.inShort(limit: Int = 160): String {
-    val text = this?.toString() ?: return "nothing"
-    return if (text.length > limit) "${text.take(limit - 1)}…" else text
+    if (this == null) return "nothing"
+    val text = StringBuilder()
+
+    fun write(element: JsonElement) {
+        // The rest is cut off anyway.
+        if (text.length > limit) return
+        when (element) {
+            is JsonPrimitive -> text.append(element)
+
+            is JsonArray -> {
+                element.forEachIndexed { index, item ->
+                    text.append(if (index == 0) "[" else ", ")
+                    write(item)
+                }
+                text.append(if (element.isEmpty()) "[]" else "]")
+            }
+
+            is JsonObject -> {
+                element.entries.forEachIndexed { index, (name, value) ->
+                    text.append(if (index == 0) "{ " else ", ").append(JsonPrimitive(name)).append(": ")
+                    write(value)
+                }
+                text.append(if (element.isEmpty()) "{}" else " }")
+            }
+        }
+    }
+    write(this)
+    return if (text.length > limit) "${text.take(limit - 1)}…" else "$text"
 }
 
 /** What the signs alone don't say: another type, or by how much a number changed. */
@@ -308,7 +340,7 @@ internal class Partners(
     val best: NetworkCall? = worked ?: same.firstOrNull { it.startedAt <= call.startedAt } ?: same.lastOrNull() ?: saved.firstOrNull()?.first
 }
 
-private fun NetworkCall.isLike(other: NetworkCall) = method == other.method && endpointOf(address.path) == endpointOf(other.address.path)
+internal fun NetworkCall.isLike(other: NetworkCall) = method == other.method && endpointOf(address.path) == endpointOf(other.address.path)
 
 /** A saved call that nobody changed, next to the recorded one. */
 private fun NetworkCall.isCopyOf(other: NetworkCall) = copy(id = other.id, isMocked = other.isMocked, playedFrom = other.playedFrom) == other

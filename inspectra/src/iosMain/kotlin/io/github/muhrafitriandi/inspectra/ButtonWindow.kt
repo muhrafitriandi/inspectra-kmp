@@ -7,13 +7,17 @@ import kotlinx.cinterop.CValue
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCAction
 import kotlinx.cinterop.useContents
+import platform.CoreFoundation.CFRetain
 import platform.CoreGraphics.CGPointMake
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGSize
 import platform.CoreGraphics.CGSizeMake
+import platform.Foundation.CFBridgingRelease
 import platform.Foundation.NSSelectorFromString
 import platform.Foundation.NSString
 import platform.Foundation.create
+import platform.QuartzCore.CAGradientLayer
+import platform.QuartzCore.CAShapeLayer
 import platform.UIKit.NSFontAttributeName
 import platform.UIKit.NSForegroundColorAttributeName
 import platform.UIKit.NSTextAlignmentCenter
@@ -24,6 +28,7 @@ import platform.UIKit.UIColor
 import platform.UIKit.UIControlEventTouchUpInside
 import platform.UIKit.UIControlStateNormal
 import platform.UIKit.UIFont
+import platform.UIKit.UIFontWeightSemibold
 import platform.UIKit.UIGraphicsImageRenderer
 import platform.UIKit.UILabel
 import platform.UIKit.UIPanGestureRecognizer
@@ -59,6 +64,12 @@ internal class ButtonController(
         super.viewDidLoad()
         button.setFrame(CGRectMake(0.0, 0.0, BUTTON_SIZE, BUTTON_SIZE))
         show(ButtonState())
+        val edge = ButtonLook.EDGE.toDouble()
+        val square = CGRectMake(edge, edge, BUTTON_SIZE - 2 * edge, BUTTON_SIZE - 2 * edge)
+        button.layer.shadowPath = UIBezierPath.bezierPathWithRoundedRect(square, cornerRadius = ButtonLook.CORNER.toDouble()).CGPath
+        button.layer.shadowOffset = CGSizeMake(0.0, 3.0)
+        button.layer.shadowRadius = 6.0
+        button.layer.shadowOpacity = .33f
         button.addTarget(this, NSSelectorFromString("tapped"), UIControlEventTouchUpInside)
         button.addGestureRecognizer(UIPanGestureRecognizer(this, NSSelectorFromString("panned:")))
         view.addSubview(button)
@@ -79,30 +90,24 @@ internal class ButtonController(
     private fun draw(state: ButtonState) = UIGraphicsImageRenderer(size = CGSizeMake(BUTTON_SIZE, BUTTON_SIZE)).imageWithActions { _ ->
         val edge = ButtonLook.EDGE.toDouble()
         val middle = BUTTON_SIZE / 2
+        val stroke = ButtonLook.STROKE.toDouble()
         fillRound(edge, edge, BUTTON_SIZE - 2 * edge, BUTTON_SIZE - 2 * edge, ButtonLook.CORNER.toDouble(), ButtonLook.INK)
         ButtonLook.Lines.forEach { (y, length) ->
-            fillRound(middle - ButtonLook.LINE / 2, middle + y - 1, length.toDouble(), 2.0, 1.0, color = 0xFFFFFFFF.toInt())
+            fillRound(middle - (ButtonLook.LINE + stroke) / 2, middle + y - stroke / 2, length + stroke, stroke, stroke / 2, color = 0xFFFFFFFF.toInt())
         }
-        val label = ButtonLook.LABEL.toDouble()
-        state.badge?.let { drawLabel(it, right = BUTTON_SIZE, top = 0.0, ButtonLook.PROBLEMS, corner = label / 2) }
-        state.note?.let { drawLabel(it, right = null, top = BUTTON_SIZE - label, ButtonLook.NOTE, corner = 5.0) }
+        state.badge?.let { drawLabel(it, ButtonLabel.Badge) }
+        state.note?.let { drawLabel(it, ButtonLabel.Note) }
     }
 
-    /** @param right null for the middle. */
-    private fun drawLabel(
-        text: String,
-        right: Double?,
-        top: Double,
-        color: Int,
-        corner: Double,
-    ) {
-        val height = ButtonLook.LABEL.toDouble()
+    private fun drawLabel(text: String, label: ButtonLabel) {
+        val height = label.height.toDouble()
+        val top = label.top.toDouble()
         val letters = NSString.create(string = text)
-        val look = mapOf<Any?, Any?>(NSFontAttributeName to UIFont.boldSystemFontOfSize(12.0), NSForegroundColorAttributeName to UIColor.whiteColor)
+        val look = mapOf<Any?, Any?>(NSFontAttributeName to UIFont.boldSystemFontOfSize(ButtonLabel.TEXT.toDouble()), NSForegroundColorAttributeName to UIColor.whiteColor)
         val (textWidth, textHeight) = letters.sizeWithAttributes(look).useContents { width to this.height }
-        val width = maxOf(height, textWidth + 10)
-        val left = (right ?: ((BUTTON_SIZE + width) / 2)) - width
-        fillRound(left, top, width, height, corner, color)
+        val width = maxOf(height, textWidth + 2 * label.inset)
+        val left = (label.right?.toDouble() ?: ((BUTTON_SIZE + width) / 2)) - width
+        fillRound(left, top, width, height, label.corner.toDouble(), label.color)
         letters.drawAtPoint(CGPointMake(left + (width - textWidth) / 2, top + (height - textHeight) / 2), withAttributes = look)
     }
 
@@ -125,37 +130,57 @@ internal class HideTargetWindow(scene: UIWindowScene) : UIWindow(windowScene = s
         text = HIDE_TARGET
         textColor = UIColor.whiteColor
         textAlignment = NSTextAlignmentCenter
-        font = UIFont.boldSystemFontOfSize(14.0)
+        font = UIFont.systemFontOfSize(HideTargetLook.TEXT.toDouble(), weight = UIFontWeightSemibold)
+        layer.cornerRadius = HideTargetLook.CORNER.toDouble()
+        layer.masksToBounds = true
+    }
+    private val outline = CAShapeLayer().apply {
+        fillColor = null
+        strokeColor = UIColor.whiteColor.CGColor
+        lineWidth = HideTargetLook.STROKE.toDouble()
+    }
+    private val shade = CAGradientLayer().apply {
+        setColors(listOf(UIColor.clearColor, uiColor(HideTargetLook.GROUND)).map { CFBridgingRelease(CFRetain(it.CGColor)) })
     }
 
     var isHit: Boolean = false
         set(value) {
             field = value
-            label.backgroundColor = if (value) uiColor(ButtonLook.PROBLEMS) else uiColor(0xDD15181C.toInt())
+            label.backgroundColor = uiColor(if (value) HideTargetLook.HIT else HideTargetLook.GROUND)
+            outline.lineDashPattern = if (value) null else listOf(HideTargetLook.DASH, HideTargetLook.DASH)
         }
 
     init {
         setUserInteractionEnabled(false)
         isHit = false
-        label.layer.cornerRadius = TARGET_HEIGHT / 2
-        label.layer.masksToBounds = true
-        label.layer.borderWidth = 2.0
-        label.layer.borderColor = UIColor.whiteColor.CGColor
+        label.layer.addSublayer(outline)
         val root = UIViewController(nibName = null, bundle = null)
+        root.view.layer.addSublayer(shade)
         root.view.addSubview(label)
         rootViewController = root
     }
 
     override fun canBecomeKeyWindow(): Boolean = false
 
-    fun place(area: ButtonArea) {
-        val width = minOf(300.0, area.right - area.left - 32.0)
-        setFrame(CGRectMake((area.left + area.right - width) / 2, area.bottom - 24 - TARGET_HEIGHT, width, TARGET_HEIGHT))
-        label.setFrame(CGRectMake(0.0, 0.0, width, TARGET_HEIGHT))
+    /** @param width of the scene, as [height]. */
+    fun place(
+        area: ButtonArea,
+        width: Double,
+        height: Double,
+    ) {
+        val share = height * HideTargetLook.SHARE
+        val whole = height - area.bottom + share
+        setFrame(CGRectMake(0.0, height - whole, width, whole))
+        shade.setFrame(CGRectMake(0.0, 0.0, width, whole))
+        val (textWidth, textHeight) = label.intrinsicContentSize.useContents { this.width to this.height }
+        val labelWidth = minOf(textWidth + 2 * (HideTargetLook.INSET_X + HideTargetLook.STROKE), width - 32)
+        val labelHeight = textHeight + 2 * (HideTargetLook.INSET_Y + HideTargetLook.STROKE)
+        label.setFrame(CGRectMake((width - labelWidth) / 2, (share - labelHeight) / 2, labelWidth, labelHeight))
+        val half = HideTargetLook.STROKE / 2.0
+        val line = CGRectMake(half, half, labelWidth - 2 * half, labelHeight - 2 * half)
+        outline.path = UIBezierPath.bezierPathWithRoundedRect(line, cornerRadius = HideTargetLook.CORNER - half).CGPath
     }
 }
-
-private const val TARGET_HEIGHT = 48.0
 
 private fun uiColor(argb: Int): UIColor {
     fun part(shift: Int) = ((argb shr shift) and 0xFF) / 255.0

@@ -4,7 +4,7 @@ Status: accepted, to be confirmed on a real device ([checklist](../IPHONE-CHECK.
 
 ## Decision
 
-Each `UIWindowScene` gets a button-sized (now 64 pt) `UIWindow` above the alert level. The panel is a second, full-size window that exists only while it is open. Touches outside the button never reach Inspectra, so there is no pass-through hit testing.
+Each `UIWindowScene` gets a button-sized (now 66 pt) `UIWindow` above the alert level. The panel is a second, full-size window that exists only while it is open. Touches outside the button never reach Inspectra, so there is no pass-through hit testing.
 
 ## Evidence
 

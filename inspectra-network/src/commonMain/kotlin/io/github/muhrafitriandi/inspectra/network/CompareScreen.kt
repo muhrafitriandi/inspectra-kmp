@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -43,27 +44,33 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.muhrafitriandi.inspectra.core.LocalToolHost
 import io.github.muhrafitriandi.inspectra.core.SharedContent
 import io.github.muhrafitriandi.inspectra.core.SharedFile
 import io.github.muhrafitriandi.inspectra.core.Tone
 import io.github.muhrafitriandi.inspectra.core.ToolBackHandler
 import io.github.muhrafitriandi.inspectra.core.ui.ActionBar
+import io.github.muhrafitriandi.inspectra.core.ui.Arrow
 import io.github.muhrafitriandi.inspectra.core.ui.BarAction
 import io.github.muhrafitriandi.inspectra.core.ui.ChoiceChip
+import io.github.muhrafitriandi.inspectra.core.ui.CodeBox
 import io.github.muhrafitriandi.inspectra.core.ui.EmptyNote
-import io.github.muhrafitriandi.inspectra.core.ui.GroupTitle
+import io.github.muhrafitriandi.inspectra.core.ui.GoalRow
 import io.github.muhrafitriandi.inspectra.core.ui.IconAction
 import io.github.muhrafitriandi.inspectra.core.ui.InspectraTheme
+import io.github.muhrafitriandi.inspectra.core.ui.Labelled
+import io.github.muhrafitriandi.inspectra.core.ui.MainAction
 import io.github.muhrafitriandi.inspectra.core.ui.MenuAction
+import io.github.muhrafitriandi.inspectra.core.ui.SafeNote
 import io.github.muhrafitriandi.inspectra.core.ui.ScreenBar
+import io.github.muhrafitriandi.inspectra.core.ui.Segments
 import io.github.muhrafitriandi.inspectra.core.ui.Sheet
-import io.github.muhrafitriandi.inspectra.core.ui.ToolButton
 import io.github.muhrafitriandi.inspectra.core.ui.ToolIcons
-import io.github.muhrafitriandi.inspectra.core.ui.ToolTabs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
@@ -115,6 +122,13 @@ internal val DifferenceKind.tone: Tone
         DifferenceKind.Changed -> Tone.Info
     }
 
+private val DifferenceKind.icon: ImageVector
+    get() = when (this) {
+        DifferenceKind.Added -> ToolIcons.Added
+        DifferenceKind.Removed -> ToolIcons.Removed
+        DifferenceKind.Changed -> ToolIcons.Changed
+    }
+
 @Composable
 internal fun CompareScreen(workspace: Workspace, form: CompareForm) {
     val copy = rememberCopy()
@@ -140,7 +154,7 @@ internal fun CompareScreen(workspace: Workspace, form: CompareForm) {
             comparison?.let { content(form, it, lines, onOpen = { difference -> opened = difference }) }
         }
         ActionBar {
-            BarAction(ToolIcons.Share, "Share", { isSharing = true })
+            BarAction(ToolIcons.Share, "Share", { isSharing = true }, isMain = true)
             BarAction(ToolIcons.Copy, "Copy", { copy("Comparison", text()) })
         }
     }
@@ -163,34 +177,36 @@ private fun LazyListScope.content(
     item { Verdict(comparison) }
     if (comparison.differences.isNotEmpty()) {
         item {
-            ToolTabs(listOf("Changes", "JSON, line by line"), if (form.isLineByLine) 1 else 0, {
+            Segments(listOf("Changes", "JSON, line by line"), if (form.isLineByLine) 1 else 0, {
                 form.isLineByLine = it == 1
                 form.kind = null
-            })
+            }, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
             if (!form.isLineByLine) KindFilter(form, comparison)
         }
     }
     comparison.differences.filter { form.kind == null || it.kind == form.kind }.groupBy { it.part }.forEach { (part, differences) ->
-        item(key = part) { ComparedHead(part.compareTitle, differences, form.isOpen(part), { form.toggle(part) }) }
+        stickyHeader(key = part) { ComparedHead(part.compareTitle, differences, form.isOpen(part), { form.toggle(part) }) }
         if (!form.isOpen(part)) return@forEach
         if (form.isLineByLine) {
             val found = lines[part]
             if (part in lines && found == null) item { Hint("Too long to compare line by line. \"Changes\" has them all.") }
             items(found.orEmpty().folded()) { LineRow(it) }
         } else {
-            if (part == CallPart.ResponseBody && form.before.code != form.after.code) item { Hint("With another status, most of the answer is another one anyway.") }
+            if (part == CallPart.ResponseBody && form.before.code != form.after.code) item { Hint("With another status, another body is normal.") }
             items(differences) { DifferenceRow(it, it in comparison.namedInError, { onOpen(it) }) }
         }
     }
     if (comparison.everyTime.isNotEmpty()) {
-        item(key = "every time") { ComparedHead("Left out: changes every time", comparison.everyTime, form.showsEveryTime, { form.showsEveryTime = !form.showsEveryTime }) }
+        stickyHeader(key = "every time") {
+            ComparedHead("Left out: changes every time", comparison.everyTime, form.showsEveryTime, { form.showsEveryTime = !form.showsEveryTime }, isQuiet = true)
+        }
         if (form.showsEveryTime) items(comparison.everyTime) { DifferenceRow(it, isNamed = false, { onOpen(it) }) }
     }
     item { Foot(comparison) }
 }
 
 @Composable
-private fun Hint(text: String) = Text(text, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), InspectraTheme.colors.muted, style = InspectraTheme.small)
+private fun Hint(text: String) = ListNote(text)
 
 @Composable
 private fun Sides(
@@ -198,7 +214,7 @@ private fun Sides(
     form: CompareForm,
     onPick: (isBefore: Boolean) -> Unit,
 ) {
-    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         listOf("Before" to form.before, "After" to form.after).forEach { (title, call) ->
             Side(title, call, workspace.placeOf(call), Modifier.weight(1f).fillMaxHeight()) { onPick(title == "Before") }
         }
@@ -206,9 +222,9 @@ private fun Sides(
     val (before, after) = listOf(form.before, form.after).map { "${it.method} ${it.address.path}" }
     Text(
         if (before == after) before else "$before and $after",
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
         InspectraTheme.colors.muted,
-        style = InspectraTheme.code,
+        style = InspectraTheme.code.copy(lineHeight = InspectraTheme.small.lineHeight),
     )
 }
 
@@ -240,13 +256,14 @@ private fun Side(
             .background(colors.surface)
             .clickable(role = Role.Button, onClickLabel = "Change", onClick = onPick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
+        Arrangement.spacedBy(1.dp),
     ) {
         Text(title, color = colors.muted, style = InspectraTheme.small)
-        Text(call.code, color = colors.of(call.tone), style = InspectraTheme.title)
+        Text(call.code, color = colors.of(call.tone), style = InspectraTheme.title.copy(fontSize = 24.sp, lineHeight = 33.6.sp))
         val time = if (call.hasTime) localTime(call.startedAt, if (place == null) "HH:mm:ss" else "d MMM, HH:mm:ss") else "Written by hand"
         Text(time, color = colors.muted, style = InspectraTheme.small)
         place?.let { Text(it, color = colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis, style = InspectraTheme.small) }
-        Text("Change", Modifier.padding(top = 4.dp), colors.of(Tone.Info), style = InspectraTheme.label)
+        Text("Change", Modifier.padding(top = 4.dp), colors.of(Tone.Info), style = InspectraTheme.smallLabel)
     }
 }
 
@@ -254,30 +271,36 @@ private fun Side(
 private fun Verdict(comparison: Comparison) {
     val colors = InspectraTheme.colors
     val (title, meaning) = comparison.verdict
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text(title, Modifier.semantics { heading() }, style = InspectraTheme.title)
-        Text(meaning, Modifier.padding(top = 2.dp, bottom = 8.dp))
-        listOf("Took" to comparison.took, "Received" to comparison.received).forEach { (name, value) ->
-            Row(Modifier.padding(vertical = 2.dp)) {
-                Text(name, Modifier.width(88.dp), colors.muted)
-                Text(value, style = InspectraTheme.strong)
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)) {
+        Text(title, Modifier.semantics { heading() }, style = InspectraTheme.sheetTitle.copy(lineHeight = 25.sp))
+        Text(meaning, Modifier.padding(top = 4.dp, bottom = 12.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Took" to comparison.took, "Received" to comparison.received).forEach { (name, value) ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(name, Modifier.width(110.dp), colors.muted, style = InspectraTheme.note)
+                    Text(value, Modifier.weight(1f), style = InspectraTheme.label)
+                }
             }
         }
     }
 }
 
-/** Only the kinds that are there. */
 @Composable
 private fun KindFilter(form: CompareForm, comparison: Comparison) {
     val counts = comparison.differences.groupingBy { it.kind }.eachCount()
-    if (counts.size < 2) return
     FlowRow(
-        Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        ChoiceChip("All ${comparison.differences.size}", form.kind == null, { form.kind = null })
-        DifferenceKind.entries.filter { it in counts }.forEach { kind -> ChoiceChip("${kind.title} ${counts[kind]}", form.kind == kind, { form.kind = kind }) }
+        @Composable
+        fun chip(
+            title: String,
+            kind: DifferenceKind?,
+            count: Int,
+        ) = ChoiceChip(title, form.kind == kind, { form.kind = kind }, count, inset = 11.dp, isOn = count > 0)
+        chip("All", null, comparison.differences.size)
+        DifferenceKind.entries.forEach { chip(it.title, it, counts[it] ?: 0) }
     }
 }
 
@@ -287,12 +310,16 @@ private fun ComparedHead(
     differences: List<Difference>,
     isOpen: Boolean,
     onToggle: () -> Unit,
+    /** What nobody has to look at. */
+    isQuiet: Boolean = false,
 ) {
     val colors = InspectraTheme.colors
+    val style = InspectraTheme.code.copy(fontWeight = FontWeight.SemiBold)
     val counts = DifferenceKind.entries.associateWith { kind -> differences.count { it.kind == kind } }.filterValues { it > 0 }
     Row(
         Modifier
-            .padding(top = 2.dp)
+            .background(colors.background)
+            .padding(bottom = 1.dp)
             .fillMaxWidth()
             .background(colors.surface)
             .clickable(role = Role.Button, onClick = onToggle)
@@ -300,15 +327,19 @@ private fun ComparedHead(
                 heading()
                 stateDescription = if (isOpen) "Open" else "Closed"
             }.heightIn(min = 44.dp)
-            .padding(horizontal = 16.dp),
+            .padding(start = 16.dp, end = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, Modifier.weight(1f), style = InspectraTheme.label)
-        counts.forEach { (kind, count) ->
-            Text("${kind.sign}$count", Modifier.semantics { contentDescription = "$count ${kind.title.lowercase()}" }, colors.of(kind.tone), style = InspectraTheme.code)
+        Text(title, Modifier.weight(1f), if (isQuiet) colors.muted else colors.ink, style = InspectraTheme.label.copy(fontWeight = FontWeight.Bold))
+        if (isQuiet) {
+            Text("${differences.size}", color = colors.muted, style = style)
+        } else {
+            counts.forEach { (kind, count) ->
+                Text("${kind.sign}$count", Modifier.semantics { contentDescription = "$count ${kind.title.lowercase()}" }, colors.of(kind.tone), style = style)
+            }
         }
-        Icon(if (isOpen) ToolIcons.Up else ToolIcons.Down, contentDescription = null, Modifier.size(18.dp), colors.muted)
+        Arrow(isOpen)
     }
 }
 
@@ -321,16 +352,16 @@ private fun DifferenceRow(
     val colors = InspectraTheme.colors
     val tone = colors.of(difference.kind.tone)
     Column(Modifier.clickable(role = Role.Button, onClick = onClick)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
                 Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(tone.copy(alpha = .15f)).semantics { contentDescription = difference.kind.title },
                 Alignment.Center,
-            ) { Text(difference.kind.sign, color = tone, style = InspectraTheme.label) }
-            Column(Modifier.weight(1f)) {
+            ) { Icon(difference.kind.icon, contentDescription = null, Modifier.size(14.dp), tone) }
+            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                 Text(difference.name, style = InspectraTheme.code.copy(fontWeight = FontWeight.SemiBold))
                 if (!difference.isOrder) Values(difference)
                 difference.note?.let { Text(it, color = colors.muted, style = InspectraTheme.small) }
-                if (isNamed) Text("Named in the error", color = colors.of(Tone.Warning), style = InspectraTheme.label)
+                if (isNamed) Text("Named in the error", color = colors.of(Tone.Warning), style = InspectraTheme.smallLabel)
             }
         }
         HorizontalDivider(color = colors.line)
@@ -359,8 +390,9 @@ private fun Values(difference: Difference) {
         }
         Text(marked, color = color, style = style)
     }
-    if (old != null) value(old, InspectraTheme.code.copy(textDecoration = TextDecoration.LineThrough), colors.muted)
-    if (new != null) value(new, InspectraTheme.code, colors.ink)
+    val style = InspectraTheme.code.copy(lineHeight = InspectraTheme.code.fontSize * 1.45f)
+    if (old != null) value(old, style.copy(textDecoration = TextDecoration.LineThrough), colors.muted)
+    if (new != null) value(new, if (old == null) style else style.copy(fontWeight = FontWeight.SemiBold), colors.ink)
 }
 
 /** How many letters are the same at the start and at the end. Null when that isn't worth showing. */
@@ -406,20 +438,26 @@ private fun LineRow(row: FoldedLine) {
     val colors = InspectraTheme.colors
     val line = row.line
     if (line == null) {
-        Text("${counted(row.same, "line")} the same", Modifier.fillMaxWidth().padding(start = 32.dp, top = 6.dp, bottom = 6.dp), colors.muted, style = InspectraTheme.small)
+        Text(
+            "${counted(row.same, "line")} the same",
+            Modifier.padding(vertical = 3.dp).fillMaxWidth().background(colors.surface).padding(horizontal = 26.dp, vertical = 4.dp),
+            colors.muted,
+            style = InspectraTheme.small,
+        )
         return
     }
     val tone = line.kind?.let { colors.of(it.tone) }
-    Row(Modifier.fillMaxWidth().background(tone?.copy(alpha = .12f) ?: Color.Transparent).padding(horizontal = 16.dp)) {
+    Row(Modifier.fillMaxWidth().background(line.kind?.let { colors.tintOf(it.tone, .13f) } ?: Color.Transparent).padding(end = 12.dp)) {
         Text(
             line.kind?.sign ?: " ",
-            Modifier.width(16.dp).semantics { line.kind?.let { contentDescription = it.title } },
+            Modifier.width(26.dp).semantics { line.kind?.let { contentDescription = it.title } },
             tone ?: colors.muted,
-            style = InspectraTheme.code,
+            textAlign = TextAlign.Center,
+            style = InspectraTheme.code.copy(fontWeight = FontWeight.Bold),
         )
         // So that a line that breaks goes on where it began.
         val depth = line.text.takeWhile { it == ' ' }.length / 2
-        Text(line.text.trimStart().take(MAX_LINE), Modifier.padding(start = (depth * 12).dp), style = InspectraTheme.code)
+        Text(line.text.trimStart().take(MAX_LINE), Modifier.padding(start = (depth * 14).dp), style = InspectraTheme.code)
     }
 }
 
@@ -440,7 +478,7 @@ private fun Foot(comparison: Comparison) {
             ).inWords()} ${if (hidden.size == 1) "is" else "are"} hidden in both, so Inspectra can't tell whether ${if (hidden.size == 1) "it" else "they"} changed."
         },
     ).joinToString(" ")
-    Text(text, Modifier.padding(16.dp), InspectraTheme.colors.muted, style = InspectraTheme.small)
+    Text(text, Modifier.padding(horizontal = 16.dp, vertical = 14.dp), InspectraTheme.colors.muted, style = InspectraTheme.note)
 }
 
 /** One difference in full, and what to do with it. */
@@ -462,24 +500,23 @@ private fun DifferenceSheet(
         host.message(if (isMine) "${difference.name} is shown again" else "${difference.name} is left out from now on") { workspace.leftOut.toggle(key) }
     }
     Sheet(difference.name, onDismiss) {
-        Text("${difference.part.compareTitle}, ${difference.kind.title.lowercase()}", color = InspectraTheme.colors.muted, style = InspectraTheme.small)
+        Text("${difference.part.compareTitle}, ${difference.kind.title.lowercase()}", color = InspectraTheme.colors.muted, style = InspectraTheme.note)
         listOf("Before" to difference.before, "After" to difference.after).forEach { (title, value) ->
             if (value == null) return@forEach
-            GroupTitle(title)
-            Preview(if (value is JsonPrimitive) value.content else jsonLines(value).joinToString("\n") { it.text })
+            Labelled(title) { CodeBox(inPreview(if (value is JsonPrimitive) value.content else jsonLines(value).joinToString("\n") { it.text })) }
         }
-        Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column {
             // What always changes by its nature can't be brought back.
             if (isMine || difference !in comparison.everyTime) {
-                ToolButton(if (isMine) "Show it again" else "Leave out from now on", ::leaveOut, Modifier.fillMaxWidth())
-                Text(
-                    if (isMine) "In all comparisons of this endpoint." else "For a value that always differs, at this endpoint only.",
-                    color = InspectraTheme.colors.muted,
-                    style = InspectraTheme.small,
+                GoalRow(
+                    if (isMine) "Show it again" else "Leave out from now on",
+                    if (isMine) "In all comparisons of this endpoint" else "For a value that always differs at this endpoint",
+                    leadsOn = false,
+                    onClick = ::leaveOut,
                 )
             }
             val path = difference.paths.second.ifEmpty { difference.name }
-            ToolButton("Copy the name", { copy("Name", path) }, Modifier.fillMaxWidth(), ToolIcons.Copy)
+            GoalRow("Copy the name", path, leadsOn = false) { copy("Name", path) }
         }
     }
 }
@@ -491,15 +528,17 @@ private fun ComparisonShareSheet(
     onDismiss: () -> Unit,
 ) {
     val host = LocalToolHost.current
+    val copy = rememberCopy()
     val content by produceState<String?>(null) { value = withContext(Dispatchers.Default) { text() } }
-    Sheet("Share the comparison", onDismiss, footer = {
-        ToolButton("Share", {
+    Sheet("Share the comparison", onDismiss, hasClose = true, footer = {
+        IconAction(ToolIcons.Copy, "Copy", { content?.let { copy("Comparison", it) } })
+        MainAction("Share", {
             content?.let { host.share(SharedContent(listOf(SharedFile("${name.slug()}.md", it)))) }
             onDismiss()
-        }, Modifier.fillMaxWidth(), ToolIcons.Share, isMain = true, isOn = content != null)
+        }, ToolIcons.Share, isOn = content != null)
     }) {
-        Text("As Markdown, for a chat or an issue. Secrets and what looks personal are hidden.", color = InspectraTheme.colors.muted, style = InspectraTheme.small)
-        content?.let { Preview(it) }
+        content?.let { CodeBox(inPreview(it)) }
+        SafeNote("Secrets and values that look personal are hidden.")
     }
 }
 
@@ -519,17 +558,22 @@ internal fun PartnerSheet(
         @Composable
         fun group(title: String, calls: List<Pair<NetworkCall, String?>>) {
             if (calls.isEmpty()) return
-            GroupTitle(title)
-            calls.forEach { (other, place) ->
-                CallRow(
-                    Found(other),
-                    "",
-                    showHost = false,
-                    isOpen = false,
-                    inset = 0.dp,
-                    time = listOfNotNull(place, if (other.hasTime) localTime(other.startedAt, if (place == null) "HH:mm:ss" else "d MMM, HH:mm") else null).joinToString(),
-                    onClick = { onPick(other) },
-                )
+            Labelled(title) {
+                Column {
+                    calls.forEach { (other, place) ->
+                        val time = if (other.hasTime) localTime(other.startedAt, if (place == null) "HH:mm:ss" else "d MMM, HH:mm:ss") else null
+                        CallRow(
+                            Found(other),
+                            "",
+                            showHost = false,
+                            isOpen = false,
+                            inset = 0.dp,
+                            time = listOfNotNull(place, time).joinToString(),
+                            hasBar = false,
+                            onClick = { onPick(other) },
+                        )
+                    }
+                }
             }
         }
         group("The one that worked", listOfNotNull(partners.worked).map { it to null })

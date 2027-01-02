@@ -5,18 +5,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -43,18 +46,20 @@ import androidx.compose.ui.unit.sp
 import io.github.muhrafitriandi.inspectra.core.InspectraTool
 import io.github.muhrafitriandi.inspectra.core.LocalToolHost
 import io.github.muhrafitriandi.inspectra.core.SharedContent
+import io.github.muhrafitriandi.inspectra.core.Tone
 import io.github.muhrafitriandi.inspectra.core.ToolHost
 import io.github.muhrafitriandi.inspectra.core.ToolRisk
 import io.github.muhrafitriandi.inspectra.core.ui.ChoiceRow
-import io.github.muhrafitriandi.inspectra.core.ui.EmptyNote
 import io.github.muhrafitriandi.inspectra.core.ui.GroupTitle
 import io.github.muhrafitriandi.inspectra.core.ui.IconAction
 import io.github.muhrafitriandi.inspectra.core.ui.InspectraTheme
+import io.github.muhrafitriandi.inspectra.core.ui.Labelled
 import io.github.muhrafitriandi.inspectra.core.ui.SearchField
 import io.github.muhrafitriandi.inspectra.core.ui.Sheet
 import io.github.muhrafitriandi.inspectra.core.ui.ToolButton
 import io.github.muhrafitriandi.inspectra.core.ui.ToolFrame
 import io.github.muhrafitriandi.inspectra.core.ui.ToolIcons
+import io.github.muhrafitriandi.inspectra.core.ui.entering
 import kotlinx.coroutines.launch
 
 /**
@@ -97,13 +102,13 @@ internal fun Panel(
         ToolFrame(host) {
             Row(Modifier.fillMaxSize()) {
                 if (isWide || open == null) {
-                    Box(if (isWide) Modifier.width(240.dp).fillMaxHeight().background(InspectraTheme.colors.surface) else Modifier.weight(1f)) {
+                    Box(if (isWide) Modifier.width(200.dp).fillMaxHeight().background(InspectraTheme.colors.surface) else Modifier.weight(1f).entering(Unit)) {
                         Hub(session, open, onOpen = { openId = it.id })
                     }
                 }
                 if (isWide) VerticalDivider(color = InspectraTheme.colors.line)
                 // Another tool starts at its first screen.
-                open?.let { Box(Modifier.weight(1f).fillMaxHeight()) { key(it.id) { it.Content() } } }
+                open?.let { Box(Modifier.weight(1f).fillMaxHeight().entering(it.id)) { key(it.id) { it.Content() } } }
             }
         }
     }
@@ -119,25 +124,48 @@ private fun Hub(
     var query by rememberSaveable { mutableStateOf("") }
     var hasSettings by rememberSaveable { mutableStateOf(false) }
     val found = session.tools.filter { it.title.contains(query.trim(), ignoreCase = true) }
+    val isWide = host.isWide
     Column {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = hubEdge(), end = if (isWide) 0.dp else 6.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Inspectra", Modifier.semantics { heading() }, style = InspectraTheme.title.copy(fontSize = if (host.isWide) 18.sp else 22.sp), maxLines = 1)
-                Text(session.app, color = InspectraTheme.colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis, style = InspectraTheme.small)
+                val heading = InspectraTheme.heading
+                Text("Inspectra", Modifier.semantics { heading() }, maxLines = 1, style = if (isWide) heading.copy(fontSize = 18.sp, lineHeight = 21.sp) else heading)
+                Text(
+                    session.app,
+                    color = InspectraTheme.colors.muted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = InspectraTheme.small.copy(lineHeight = heading.lineHeight * .59f),
+                )
             }
-            IconAction(ToolIcons.Settings, "Settings", { hasSettings = true })
-            IconAction(ToolIcons.Close, "Close Inspectra", host.close)
+            // The column is narrow.
+            val width = if (isWide) Modifier.requiredWidth(34.dp) else Modifier
+            IconAction(ToolIcons.Settings, "Settings", { hasSettings = true }, width)
+            IconAction(ToolIcons.Close, "Close Inspectra", host.close, width)
         }
-        if (session.tools.size > SEARCHABLE) SearchField(query, { query = it }, "Find an inspector", Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
-        LazyColumn(Modifier.fillMaxSize()) {
+        session.tools.forEach { it.Banner() }
+        if (session.tools.size > SEARCHABLE) {
+            SearchField(
+                query,
+                { query = it },
+                "Find an inspector",
+                Modifier.padding(start = hubEdge(), end = hubEdge(), top = if (isWide) 10.dp else 12.dp, bottom = if (isWide) 2.dp else 4.dp),
+                if (isWide) InspectraTheme.colors.background else InspectraTheme.colors.surface,
+            )
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             tools("Look", found.filter { it.risk == ToolRisk.Observe }, open, onOpen)
             tools("Change what the app gets", found.filter { it.risk == ToolRisk.Simulate }, open, onOpen)
             tools("Change the app's data", found.filter { it.risk == ToolRisk.Modify }, open, onOpen)
-            if (found.isEmpty()) item { EmptyNote("No inspector has this name.") }
+            if (found.isEmpty()) item { Text("No inspector has this name.", Modifier.padding(horizontal = 16.dp, vertical = 20.dp)) }
         }
     }
     if (hasSettings) Settings(session, onDismiss = { hasSettings = false })
 }
+
+/** On both sides of everything in the hub. */
+@Composable
+private fun hubEdge() = if (LocalToolHost.current.isWide) 12.dp else 16.dp
 
 private fun LazyListScope.tools(
     title: String,
@@ -146,7 +174,7 @@ private fun LazyListScope.tools(
     onOpen: (InspectraTool) -> Unit,
 ) {
     if (tools.isEmpty()) return
-    item { GroupTitle(title, Modifier.padding(horizontal = 16.dp)) }
+    item { GroupTitle(title, Modifier.padding(horizontal = hubEdge())) }
     items(tools, key = { it.id }) { ToolRow(it, isOpen = it === open, onOpen = { onOpen(it) }) }
 }
 
@@ -157,6 +185,7 @@ private fun ToolRow(
     onOpen: () -> Unit,
 ) {
     val colors = InspectraTheme.colors
+    val isWide = LocalToolHost.current.isWide
     val status = tool.status?.collectAsState()?.value
     Row(
         Modifier
@@ -164,16 +193,16 @@ private fun ToolRow(
             .background(if (isOpen) colors.background else Color.Transparent)
             .selectable(isOpen, role = Role.Button, onClick = onOpen)
             .heightIn(min = 62.dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(start = hubEdge(), end = 12.dp, top = 8.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (isWide) 10.dp else 14.dp),
+        verticalAlignment = if (isWide) Alignment.Top else Alignment.CenterVertically,
     ) {
         Icon(tool.icon, contentDescription = null, Modifier.size(24.dp))
         Column(Modifier.weight(1f)) {
-            Text(tool.title, style = InspectraTheme.strong.copy(fontSize = 16.sp))
-            status?.let { Text(it.text, color = colors.of(it.tone), style = InspectraTheme.small) }
+            Text(tool.title, style = InspectraTheme.rowTitle)
+            status?.let { Text(it.text, color = colors.of(it.tone), style = if (it.tone == Tone.Active) InspectraTheme.smallLabel else InspectraTheme.small) }
         }
-        if (!LocalToolHost.current.isWide) Icon(ToolIcons.Forward, contentDescription = null, Modifier.size(18.dp), colors.muted)
+        if (!isWide) Icon(ToolIcons.Forward, contentDescription = null, Modifier.size(18.dp), colors.muted)
     }
 }
 
@@ -199,12 +228,23 @@ private fun Settings(session: Session, onDismiss: () -> Unit) {
         note,
     )
     Sheet("Settings", onDismiss) {
-        GroupTitle("Floating button")
-        Choice(ButtonChoice.Shown, "Show it", "Drag it to the bottom to hide it")
-        Choice(ButtonChoice.HiddenForSeconds, "Hide for 10 seconds", "For a screenshot or a recording")
-        Choice(ButtonChoice.HiddenUntilReopened, "Hide until the app is opened again", "Close the app and open it: the button is back")
-        if (button.canBeOff) Choice(ButtonChoice.Off, "Hide until I turn it on", "Stays off after a relaunch. Hold the app's icon to open Inspectra")
-        GroupTitle("Data on this phone")
+        Labelled("Floating button") {
+            Column {
+                Choice(ButtonChoice.Shown, "Show it", "Drag it to the bottom to hide it")
+                Choice(ButtonChoice.HiddenForSeconds, "Hide: for 10 seconds", "For a screenshot or a recording")
+                Choice(ButtonChoice.HiddenUntilReopened, "Hide: until the app is opened again", "Close the app and open it: the button is back")
+                if (button.canBeOff) Choice(ButtonChoice.Off, "Hide: until I turn it on", "Stays off after a relaunch. Hold the app's icon to open Inspectra")
+            }
+        }
+        Labelled("Data on this phone") {
+            Column {
+                Column(Modifier.padding(vertical = 10.dp)) {
+                    Text("Collections and mocks", style = InspectraTheme.strong)
+                    Text("They stay when you clear. Hidden values were never stored", color = InspectraTheme.colors.muted, style = InspectraTheme.small)
+                }
+                HorizontalDivider(color = InspectraTheme.colors.line)
+            }
+        }
         ToolButton(
             "Clear what was recorded",
             {
@@ -212,7 +252,7 @@ private fun Settings(session: Session, onDismiss: () -> Unit) {
                 onDismiss()
                 host.message("Cleared")
             },
-            Modifier.fillMaxWidth().padding(top = 4.dp),
+            Modifier.fillMaxWidth(),
             ToolIcons.Trash,
         )
     }

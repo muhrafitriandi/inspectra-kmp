@@ -32,6 +32,7 @@ internal val JsonElement.kind: JsonKind
  * @property path unique in its body, such as `/items/0/id`. A `/` in a name is written `~1`, as in a JSON Pointer.
  * @property name of a field, or the place in a list.
  * @property value as it stands in the JSON; of a group, what is in it: "3 fields".
+ * @property peek the start of what a closed group holds.
  */
 internal data class TreeRow(
     val path: String,
@@ -41,10 +42,20 @@ internal data class TreeRow(
     val kind: JsonKind,
     val isOpen: Boolean = false,
     val isInList: Boolean = false,
+    val peek: String = "",
 )
 
-/** The rows of a JSON object or list, without the groups inside the [closed] paths. */
-internal fun treeRows(root: JsonElement, closed: Set<String> = emptySet()): List<TreeRow> = buildList {
+/**
+ * The rows of a JSON object or list. What is deep inside starts closed, except for the first item of a list, which shows what the
+ * others look like.
+ *
+ * @param toggled the paths of the groups that aren't as they start.
+ */
+internal fun treeRows(
+    root: JsonElement,
+    toggled: Set<String> = emptySet(),
+    isAllOpen: Boolean = false,
+): List<TreeRow> = buildList {
     fun add(
         element: JsonElement,
         path: String,
@@ -54,16 +65,36 @@ internal fun treeRows(root: JsonElement, closed: Set<String> = emptySet()): List
             val childPath = "$path/${name.replace("~", "~0").replace("/", "~1")}"
             val isInList = element is JsonArray
             if (child.kind == JsonKind.Group && child.children().isNotEmpty()) {
-                val isOpen = childPath !in closed
-                add(TreeRow(childPath, depth, name, sizeOf(child), JsonKind.Group, isOpen, isInList))
+                val startsOpen = depth == 0 || (depth == 1 && isInList && name == "0")
+                val isOpen = isAllOpen || startsOpen != (childPath in toggled)
+                add(TreeRow(childPath, depth, name, sizeOf(child), JsonKind.Group, isOpen, isInList, if (isOpen) "" else peek(child)))
                 if (isOpen) add(child, childPath, depth + 1)
             } else {
-                add(TreeRow(childPath, depth, name, if (child.kind == JsonKind.Group) sizeOf(child) else child.toString(), child.kind, isInList = isInList))
+                val value = when (child) {
+                    is JsonObject -> EMPTY_OBJECT
+                    is JsonArray -> EMPTY_LIST
+                    is JsonPrimitive -> child.toString()
+                }
+                add(TreeRow(childPath, depth, name, value, if (child is JsonPrimitive) child.kind else JsonKind.Word, isInList = isInList))
             }
         }
     }
     add(root, "", 0)
 }
+
+/** In place of a value. Without quotes, so it can't be mistaken for one. */
+internal const val EMPTY_OBJECT = "empty object"
+internal const val EMPTY_LIST = "empty list"
+
+private fun peek(group: JsonElement): String = group.children()
+    .take(3)
+    .joinToString { (name, child) ->
+        val value = if (child is JsonPrimitive) child.content.take(PEEK) else sizeOf(child)
+        if (group is JsonArray) value else "$name: $value"
+    }
+    .take(PEEK)
+
+private const val PEEK = 60
 
 internal fun JsonElement.children(): List<Pair<String, JsonElement>> = when (this) {
     is JsonObject -> entries.map { it.key to it.value }

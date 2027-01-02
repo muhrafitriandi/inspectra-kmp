@@ -3,14 +3,13 @@ package io.github.muhrafitriandi.inspectra.network
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -18,20 +17,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.muhrafitriandi.inspectra.core.LocalToolHost
 import io.github.muhrafitriandi.inspectra.core.Tone
 import io.github.muhrafitriandi.inspectra.core.ToolBackHandler
-import io.github.muhrafitriandi.inspectra.core.ui.ChoiceChip
 import io.github.muhrafitriandi.inspectra.core.ui.ComboField
-import io.github.muhrafitriandi.inspectra.core.ui.GroupTitle
+import io.github.muhrafitriandi.inspectra.core.ui.FormBar
 import io.github.muhrafitriandi.inspectra.core.ui.InputField
 import io.github.muhrafitriandi.inspectra.core.ui.InspectraTheme
 import io.github.muhrafitriandi.inspectra.core.ui.ScreenBar
-import io.github.muhrafitriandi.inspectra.core.ui.TextAction
+import io.github.muhrafitriandi.inspectra.core.ui.Segments
 import io.github.muhrafitriandi.inspectra.core.ui.ToolButton
+import io.github.muhrafitriandi.inspectra.core.ui.ToolIcons
+import io.github.muhrafitriandi.inspectra.core.ui.WhyNote
 
 /** Edits a saved call, or writes a new one. */
 @Composable
@@ -61,38 +60,29 @@ internal fun CallEditor(workspace: Workspace, form: CallForm) = key(form) {
     ToolBackHandler(::leave)
     Column(Modifier.fillMaxSize()) {
         ScreenBar(if (form.isNew) "New saved call" else "Edit saved call")
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+        FormRows {
             form.newer(recorded)?.let { newer -> item(key = "newer") { Newer(newer) { form.take(newer) } } }
             item(key = "endpoint") { Endpoint(form) }
             item(key = "group") {
-                GroupTitle("Group")
-                GroupField(form.group, { form.group = it }, collection?.groups.orEmpty())
+                FormTitle("Group")
+                GroupField(form.group, { form.group = it }, collection?.groups.orEmpty(), "For example Checkout")
             }
-            item(key = "side") {
-                Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChoiceChip("Request", form.isRequest, { form.isRequest = true })
-                    ChoiceChip("Response", !form.isRequest, { form.isRequest = false })
-                }
-            }
+            item(key = "side") { Segments(listOf("Request", "Response"), if (form.isRequest) 0 else 1, { form.isRequest = it == 0 }, Modifier.padding(top = 10.dp)) }
             if (!form.isRequest && !form.hasAnswer) {
                 item(key = "no answer") {
-                    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("This call got no answer.", color = InspectraTheme.colors.muted)
+                    Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        WhyNote("This call got no answer when it was saved.", Tone.Bad)
                         ToolButton("Write an answer", { form.hasAnswer = true })
                     }
                 }
             } else {
                 if (!form.isRequest) item(key = "status") { StatusField(form.status) { form.status = it } }
                 val message = form.message
-                item(key = "headers ${form.isRequest}") { HeadersField(message.headers, { message.headers = it }, message.headersNote()) }
                 bodyEditor(message.body, host, message.bodyNote(), onField = { message.field = it })
+                item(key = "headers ${form.isRequest}") { HeadersField(message.headers, { message.headers = it }, message.headersNote()) }
             }
         }
-        HorizontalDivider(color = InspectraTheme.colors.line)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ToolButton("Cancel", ::leave, Modifier.weight(1f))
-            ToolButton(if (form.isNew) "Add" else "Save", ::save, Modifier.weight(1.6f), isMain = true)
-        }
+        FormBar(if (form.isNew) "Add to ${collection?.name ?: "the collection"}" else "Save", ::leave, ::save)
     }
     val message = form.message
     message.field?.let { field -> FieldSheet(message.body, field, onForm = { message.field = it }) }
@@ -100,7 +90,7 @@ internal fun CallEditor(workspace: Workspace, form: CallForm) = key(form) {
 
 @Composable
 private fun Endpoint(form: CallForm) = Column {
-    GroupTitle("Endpoint")
+    FormTitle("Endpoint", isFirst = true)
     val method = form.methodNote()
     ComboField(form.method, { form.method = it }, "Method", OneMethod, placeholder = "GET", isError = method?.isMistake == true)
     method?.let { NoteText(it) }
@@ -109,7 +99,7 @@ private fun Endpoint(form: CallForm) = Column {
         form.url,
         { form.url = it },
         "Address",
-        Modifier.fillMaxWidth().padding(top = 8.dp),
+        Modifier.fillMaxWidth().padding(top = 10.dp),
         placeholder = "https://api.example.com/v2/orders?status=open",
         isError = url != null,
         type = KeyboardType.Uri,
@@ -119,14 +109,15 @@ private fun Endpoint(form: CallForm) = Column {
 
 @Composable
 private fun Newer(call: NetworkCall, onTake: () -> Unit) = Row(
-    Modifier.padding(
-        top = 8.dp,
-    ).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(InspectraTheme.colors.surface).padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+    Modifier.padding(top = 10.dp).fillMaxWidth().background(InspectraTheme.colors.surface, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
+    Icon(ToolIcons.Again, contentDescription = null, Modifier.size(20.dp))
     Column(Modifier.weight(1f)) {
         Text("Recorded again at ${clockTime(call.startedAt)}", style = InspectraTheme.strong)
-        Text("Answered ${listOfNotNull(call.code, call.codeName).joinToString(" ")}", color = InspectraTheme.colors.of(call.tone), style = InspectraTheme.small)
+        val answer = listOfNotNull(call.code, call.codeName).joinToString(" ")
+        Text("Answered $answer. Use it in place of this one.", color = InspectraTheme.colors.muted, style = InspectraTheme.small)
     }
-    TextAction("Use it", onTake, tone = Tone.Info)
+    ToolButton("Use it", onTake)
 }

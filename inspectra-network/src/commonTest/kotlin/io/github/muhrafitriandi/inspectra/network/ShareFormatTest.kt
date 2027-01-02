@@ -145,7 +145,7 @@ class ShareFormatTest {
     fun a_report_says_what_happened_and_what_came_before() {
         val failed = order.copy(responseBody = bodyOf("""{"message":"Out of stock","email":"a@b.c"}"""))
         val text = reportText(failed, listOf(lost, call(id = 3)), " It is accepted ", listOf("App" to "Kopi 1.0", "Phone" to "Pixel 8"))
-        assertContains(text, "## POST /v1/orders: 422\n\n**What happened:** 422 Unprocessable")
+        assertContains(text, "## POST /v1/orders answered 422\n\n**What happened:** 422 Unprocessable")
         assertContains(text, ": Out of stock  \n**Expected:** It is accepted  \n**App:** Kopi 1.0  \n**Phone:** Pixel 8  \n**At:** ")
         assertContains(text, Regex("1\\. ..:..:.. GET /users: 200\n2\\. ..:..:.. GET /x: Failed"))
         assertFalse("?dry" in text)

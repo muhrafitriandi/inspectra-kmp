@@ -1,20 +1,19 @@
 package io.github.muhrafitriandi.inspectra.network
 
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import io.github.muhrafitriandi.inspectra.core.LocalToolHost
 import io.github.muhrafitriandi.inspectra.core.PickedFile
 import io.github.muhrafitriandi.inspectra.core.Redaction
+import io.github.muhrafitriandi.inspectra.core.Tone
 import io.github.muhrafitriandi.inspectra.core.ToolHost
+import io.github.muhrafitriandi.inspectra.core.ui.InspectraTheme
 import io.github.muhrafitriandi.inspectra.core.ui.Sheet
+import io.github.muhrafitriandi.inspectra.core.ui.WhyNote
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +74,9 @@ internal class Workspace(
     /** Whether there is something to show beside, or in place of, the tool's own list. */
     val isOpen: Boolean get() = compareForm != null || importForm != null || callForm != null || collections.find(collectionId) != null
 
+    /** Changes with what is open. */
+    val screen: Any? get() = compareForm ?: importForm ?: callForm ?: savedId?.let { "call $it" } ?: collectionId?.let { "collection $it" }
+
     fun open(collectionId: Long?) {
         this.collectionId = collectionId
         savedId = null
@@ -109,7 +111,10 @@ internal class Workspace(
     fun save(calls: List<NetworkCall>) {
         val all = collections.all.value.orEmpty()
         val target = all.firstOrNull { it.id == lastTarget } ?: all.firstOrNull()
-        saveForm = SaveForm(calls.filter { it.outcome != Outcome.InProgress }, target?.id)
+        val finished = calls.filter { it.outcome != Outcome.InProgress }
+        // Most likely where the same endpoint already is.
+        val group = finished.firstOrNull()?.let { call -> target?.calls?.firstOrNull { it.call.isLike(call) }?.group }
+        saveForm = SaveForm(finished, target?.id, group.orEmpty())
     }
 
     fun saved(targetId: Long) {
@@ -176,8 +181,8 @@ internal fun WorkspaceSheets(workspace: Workspace) {
     workspace.report?.let { ReportSheet(it, workspace.masking, onDismiss = { workspace.report = null }) }
     workspace.importProblem?.let { problem ->
         Sheet("This file can't be imported", onDismiss = { workspace.importProblem = null }) {
-            Text(problem, Modifier.fillMaxWidth().padding(top = 8.dp))
-            Text("Nothing was changed.", Modifier.padding(top = 8.dp))
+            WhyNote(problem, Tone.Bad)
+            Text("Nothing was changed.", color = InspectraTheme.colors.muted, style = InspectraTheme.note)
         }
     }
 }

@@ -28,10 +28,14 @@ internal fun NetworkCall.bodyOf(part: CallPart): NetworkBody? = when (part) {
     else -> null
 }
 
-/** The facts about the call as a whole. */
-internal fun NetworkCall.general(): List<Pair<String, String>> = listOfNotNull(
+/**
+ * The facts about the call as a whole.
+ *
+ * @param time how the moment reads: in a file for others it needs its zone.
+ */
+internal fun NetworkCall.general(time: String = "d MMM yyyy, HH:mm:ss.SSS"): List<Pair<String, String>> = listOfNotNull(
     "URL" to url,
-    if (hasTime) "Started" to localTime(startedAt, "d MMM yyyy, HH:mm:ss.SSS") else null,
+    if (hasTime) "Started" to localTime(startedAt, time) else null,
     (duration?.let(::durationText) ?: if (outcome == Outcome.InProgress) "Still running" else null)?.let { "Took" to it },
     "Sent" to requestBody.sizeText(),
     responseBody?.let { "Received" to it.sizeText() },
@@ -51,7 +55,7 @@ private fun NetworkBody.sizeText() = when (val size = size) {
 internal fun NetworkCall.textOf(part: CallPart, asJson: Boolean = false): String? = when (part) {
     CallPart.General -> {
         val status = listOfNotNull(code, codeName).joinToString(" ")
-        (listOf("$method $url", "Status: $status") + general().drop(1).toLines()).joinToString("\n")
+        (listOf("$method $url", "Status: $status") + general("yyyy-MM-dd HH:mm:ss.SSS XXX").drop(1).toLines()).joinToString("\n")
     }
 
     CallPart.RequestBody, CallPart.ResponseBody -> bodyOf(part)?.text?.let { prettyJson(it) ?: it }

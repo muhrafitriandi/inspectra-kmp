@@ -129,9 +129,9 @@ class PanelUiTest {
         show(TwoScreens())
         onNodeWithContentDescription("Settings").performClick()
         onNodeWithText("Show it").assertIsSelected()
-        onNodeWithText("Hide until I turn it on").assertDoesNotExist()
+        onNodeWithText("Hide: until I turn it on").assertDoesNotExist()
         onNodeWithText("Two screens").assertDoesNotExist()
-        onNodeWithText("Hide until the app is opened again").performClick()
+        onNodeWithText("Hide: until the app is opened again").performClick()
         assertEquals(ButtonChoice.HiddenUntilReopened, button.choice.value)
         assertEquals(1, closed)
     }
@@ -141,7 +141,7 @@ class PanelUiTest {
         button.canBeOff = true
         show(TwoScreens())
         onNodeWithContentDescription("Settings").performClick()
-        onNodeWithText("Hide until I turn it on").performScrollTo().performClick()
+        onNodeWithText("Hide: until I turn it on").performScrollTo().performClick()
         assertEquals(ButtonChoice.Off, button.choice.value)
     }
 

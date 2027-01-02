@@ -26,14 +26,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.muhrafitriandi.inspectra.core.LocalToolHost
-import io.github.muhrafitriandi.inspectra.core.Tone
 import io.github.muhrafitriandi.inspectra.core.ToolBackHandler
 import io.github.muhrafitriandi.inspectra.core.ui.ActionBar
 import io.github.muhrafitriandi.inspectra.core.ui.BarAction
-import io.github.muhrafitriandi.inspectra.core.ui.ChoiceRow
 import io.github.muhrafitriandi.inspectra.core.ui.EmptyNote
+import io.github.muhrafitriandi.inspectra.core.ui.GoalRow
 import io.github.muhrafitriandi.inspectra.core.ui.GroupTitle
 import io.github.muhrafitriandi.inspectra.core.ui.InspectraTheme
+import io.github.muhrafitriandi.inspectra.core.ui.MainAction
 import io.github.muhrafitriandi.inspectra.core.ui.MenuAction
 import io.github.muhrafitriandi.inspectra.core.ui.MoreMenu
 import io.github.muhrafitriandi.inspectra.core.ui.NoteTag
@@ -41,7 +41,6 @@ import io.github.muhrafitriandi.inspectra.core.ui.ScreenBar
 import io.github.muhrafitriandi.inspectra.core.ui.Sheet
 import io.github.muhrafitriandi.inspectra.core.ui.SwitchRow
 import io.github.muhrafitriandi.inspectra.core.ui.TextAction
-import io.github.muhrafitriandi.inspectra.core.ui.ToolButton
 import io.github.muhrafitriandi.inspectra.core.ui.ToolIcons
 
 /** One collection: its calls by group. */
@@ -50,12 +49,13 @@ internal fun CollectionScreen(workspace: Workspace, collection: CallCollection) 
     // Null while nobody selects.
     var selected by rememberSaveable { mutableStateOf<List<Long>?>(null) }
     var sheet by rememberSaveable { mutableStateOf<CollectionSheet?>(null) }
+    val host = LocalToolHost.current
     val delete = workspace.rememberDelete()
     val chosen = selected
     ToolBackHandler { if (selected != null) selected = null else workspace.open(null) }
     Column(Modifier.fillMaxSize()) {
         if (chosen == null) {
-            ScreenBar(collection.name, isFirst = true) {
+            ScreenBar(collection.name) {
                 MoreMenu(
                     listOfNotNull(
                         MenuAction(ToolIcons.Edit, "Name, note and labels") { sheet = CollectionSheet.Edit },
@@ -94,11 +94,12 @@ internal fun CollectionScreen(workspace: Workspace, collection: CallCollection) 
         }
         if (chosen == null) {
             ActionBar {
-                BarAction(ToolIcons.Plus, "Add", { sheet = CollectionSheet.Add })
-                if (collection.calls.isNotEmpty()) {
-                    BarAction(ToolIcons.Select, "Select", { selected = emptyList() })
-                    BarAction(ToolIcons.Share, "Share", { workspace.share(ShareForm(collection)) })
-                }
+                val hasCalls = collection.calls.isNotEmpty()
+
+                fun withCalls(action: () -> Unit): () -> Unit = { if (hasCalls) action() else host.message("Add a call first") }
+                BarAction(ToolIcons.Plus, "Add", { sheet = CollectionSheet.Add }, isMain = true)
+                BarAction(ToolIcons.Select, "Select", withCalls { selected = emptyList() }, isOn = hasCalls)
+                BarAction(ToolIcons.Share, "Share", withCalls { workspace.share(ShareForm(collection)) }, isOn = hasCalls)
             }
         } else {
             SavedActions(workspace, collection, collection.calls.filter { it.id in chosen }, onSheet = { sheet = it }, onDone = { selected = null })
@@ -137,26 +138,28 @@ private fun Head(
     workspace: Workspace,
     collection: CallCollection,
     onEdit: () -> Unit,
-) = Column {
+): Unit = Column {
     val colors = InspectraTheme.colors
-    Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(collection.note.ifEmpty { "No note yet." }, Modifier.weight(1f), if (collection.note.isEmpty()) colors.muted else colors.ink)
+    Row(Modifier.padding(start = 16.dp, end = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val note = collection.note.ifEmpty { "No note yet." }
+        Text(note, Modifier.weight(1f).padding(top = 8.dp), if (collection.note.isEmpty()) colors.muted else colors.ink)
+        // Its text stands beside the first line of the note.
         TextAction("Edit", onEdit)
     }
     if (collection.labels.isNotEmpty()) {
-        FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             collection.labels.forEach { NoteTag(it) }
         }
     }
     collection.source?.let { source ->
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(ToolIcons.File, contentDescription = null, Modifier.size(16.dp), colors.muted)
             val edited = collection.calls.count { it.original != null }
-            val text = if (edited == 0) "This is your own copy: change what you like." else "$edited edited here. Share it to hand over your version."
+            val text = if (edited == 0) "This is your own copy: tap a call to change it." else "$edited edited here. Share it to hand over your version."
             Text("From $source. $text", color = colors.muted, style = InspectraTheme.small)
         }
     }
-    HorizontalDivider(Modifier.padding(top = 4.dp), color = colors.line)
+    HorizontalDivider(Modifier.padding(top = 12.dp), color = colors.line)
     SwitchRow(
         "Collect while I use the app",
         "Adds each new endpoint and status once",
@@ -164,13 +167,11 @@ private fun Head(
         { workspace.collections.collectInto(if (it) collection.id else null) },
         Modifier.padding(horizontal = 16.dp),
     )
-    HorizontalDivider(color = colors.line)
     if (workspace.mocking != null) PlayBackSwitch(workspace, collection)
 }
 
 @Composable
 private fun PlayBackSwitch(workspace: Workspace, collection: CallCollection) {
-    val colors = InspectraTheme.colors
     val playing by workspace.playBack.current.collectAsState()
     val play = workspace.rememberPlay()
     SwitchRow(
@@ -183,9 +184,8 @@ private fun PlayBackSwitch(workspace: Workspace, collection: CallCollection) {
     val missing = collection.calls.count { it.whyNotPlayed != null }
     if (missing > 0) {
         val text = "${if (missing == 1) "1 call goes" else "$missing calls go"} to the server meanwhile, because the answer isn't complete. Open it to see why."
-        Text(text, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), colors.muted, style = InspectraTheme.small)
+        Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), InspectraTheme.colors.muted, style = InspectraTheme.note)
     }
-    HorizontalDivider(color = colors.line)
 }
 
 @Composable
@@ -219,13 +219,22 @@ internal fun SavedRow(
         if (saved.isHandmade) "Written by hand" else saved.call.savedTime(),
         if (showsServer && saved.whyNotPlayed != null) "the server answers" else "",
     ).filter { it.isNotEmpty() }.joinToString(),
-    tag = if (saved.original != null) "edited" else null,
+    tag = saved.tag,
+    hasBar = false,
     onHold = onHold,
     onClick = onClick,
 )
 
+/** What someone did to it since it was recorded. */
+internal val SavedCall.tag: String?
+    get() = when {
+        isHandmade -> "added"
+        original != null -> "edited"
+        else -> null
+    }
+
 /** Empty when the file didn't say when it was. */
-private fun NetworkCall.savedTime() = if (hasTime) localTime(startedAt, "d MMM, HH:mm") else ""
+private fun NetworkCall.savedTime() = if (hasTime) localTime(startedAt, "d MMM, HH:mm:ss") else ""
 
 @Composable
 private fun SavedActions(
@@ -239,9 +248,10 @@ private fun SavedActions(
     val changed = workspace.rememberChanged()
 
     fun act(action: () -> Unit): () -> Unit = { if (picked.isEmpty()) host.message("Pick at least one call") else action() }
+    val isOn = picked.isNotEmpty()
     ActionBar {
-        BarAction(ToolIcons.Group, "Group", act { onSheet(CollectionSheet.Group) })
-        if (workspace.collections.all.value.orEmpty().size > 1) BarAction(ToolIcons.Copy, "Copy to", act { onSheet(CollectionSheet.Copy) })
+        BarAction(ToolIcons.Group, "Group", act { onSheet(CollectionSheet.Group) }, isOn = isOn)
+        if (workspace.collections.all.value.orEmpty().size > 1) BarAction(ToolIcons.Copy, "Copy to", act { onSheet(CollectionSheet.Copy) }, isOn = isOn)
         workspace.mocking?.let { mocking ->
             BarAction(
                 ToolIcons.Mock,
@@ -251,9 +261,10 @@ private fun SavedActions(
                     onDone()
                     host.message("${counted(made.size, "mock")} on") { made.forEach { mocking.delete(it.id) } }
                 },
+                isOn = isOn,
             )
         }
-        BarAction(ToolIcons.Share, "Share", act { workspace.share(ShareForm(collection.copy(calls = picked))) })
+        BarAction(ToolIcons.Share, "Share", act { workspace.share(ShareForm(collection.copy(calls = picked))) }, isOn = isOn)
         BarAction(
             ToolIcons.Trash,
             "Remove",
@@ -262,6 +273,7 @@ private fun SavedActions(
                 val change = workspace.collections.change(collection.id) { all -> all.minusCalls(picked.map { it.id }) }
                 changed("${counted(picked.size, "call")} removed", change)
             },
+            isOn = isOn,
         )
     }
 }
@@ -274,17 +286,18 @@ private fun AddSheet(
     onDismiss: () -> Unit,
 ) {
     val host = LocalToolHost.current
+    val recorded by workspace.recorded.collectAsState()
     Sheet("Add to ${collection.name}", onDismiss) {
-        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ToolButton("Recorded calls", onRecorded, Modifier.fillMaxWidth(), ToolIcons.Network)
-            ToolButton("Write one yourself", {
+        Column {
+            GoalRow("Recorded calls", if (recorded.size == 1) "The one call of this session" else "Pick from the ${recorded.size} calls of this session", onClick = onRecorded)
+            GoalRow("Write one yourself", "For an endpoint that doesn't exist yet, or that you can't reach") {
                 onDismiss()
                 workspace.callForm = newCallForm(collection, workspace.recorded.value)
-            }, Modifier.fillMaxWidth(), ToolIcons.Edit)
-            ToolButton("Calls from a file", {
+            }
+            GoalRow("Calls from a file", "Another collection, or a HAR file") {
                 onDismiss()
                 workspace.import(host, collection.id)
-            }, Modifier.fillMaxWidth(), ToolIcons.File)
+            }
         }
     }
 }
@@ -302,7 +315,7 @@ private fun RecordedSheet(
     var ticked by rememberSaveable { mutableStateOf(emptyList<Long>()) }
     val picked = calls.filter { it.id in ticked }
     Sheet("Recorded calls", onDismiss, footer = {
-        ToolButton(if (picked.isEmpty()) "Add" else "Add ${counted(picked.size, "call")}", {
+        MainAction(if (picked.isEmpty()) "Add" else "Add ${counted(picked.size, "call")}", {
             onDismiss()
             changed(
                 "${counted(picked.size, "call")} added to ${collection.name}",
@@ -310,19 +323,22 @@ private fun RecordedSheet(
                     it.plus(picked.sortedBy { call -> call.startedAt })
                 },
             )
-        }, Modifier.fillMaxWidth(), isMain = true, isOn = picked.isNotEmpty())
+        }, isOn = picked.isNotEmpty())
     }) {
         if (calls.isEmpty()) Box(Modifier.fillMaxWidth()) { EmptyNote("${collection.name} has every kind of call that was recorded.") }
-        calls.forEach { call ->
-            CallRow(
-                Found(call),
-                "",
-                showHost = false,
-                isOpen = false,
-                inset = 0.dp,
-                isTicked = call.id in ticked,
-                onClick = { ticked = if (call.id in ticked) ticked - call.id else ticked + call.id },
-            )
+        Column {
+            calls.forEach { call ->
+                CallRow(
+                    Found(call),
+                    "",
+                    showHost = false,
+                    isOpen = false,
+                    inset = 0.dp,
+                    isTicked = call.id in ticked,
+                    hasBar = false,
+                    onClick = { ticked = if (call.id in ticked) ticked - call.id else ticked + call.id },
+                )
+            }
         }
     }
 }
@@ -338,7 +354,7 @@ private fun GroupSheet(
     var group by rememberSaveable { mutableStateOf(picked.firstOrNull()?.group.orEmpty()) }
     val changed = workspace.rememberChanged()
     Sheet("Group for ${counted(picked.size, "call")}", onDismiss, footer = {
-        ToolButton("Move", {
+        MainAction("Move", {
             val name = group.trim()
             val ids = picked.map { it.id }
             onDone()
@@ -346,8 +362,8 @@ private fun GroupSheet(
                 "${counted(ids.size, "call")} moved to ${name.ifEmpty { "no group" }}",
                 workspace.collections.change(collection.id) { all -> all.mapCalls(ids) { it.copy(group = name) } },
             )
-        }, Modifier.fillMaxWidth(), isMain = true)
-    }) { Column(Modifier.padding(top = 8.dp)) { GroupField(group, { group = it }, collection.groups) } }
+        })
+    }) { GroupField(group, { group = it }, collection.groups, "New name, or pick one below") }
 }
 
 @Composable
@@ -361,11 +377,13 @@ internal fun CopySheet(
     val changed = workspace.rememberChanged()
     val all by workspace.collections.all.collectAsState()
     Sheet("Copy ${counted(picked.size, "call")} to", onDismiss) {
-        all.orEmpty().filter { it.id != from.id }.forEach { target ->
-            ChoiceRow(target.name, isChosen = false, {
-                onDone()
-                changed("${counted(picked.size, "call")} copied to ${target.name}", workspace.collections.change(target.id) { it.plusSaved(picked) })
-            }, counted(target.calls.size, "call"))
+        Column {
+            all.orEmpty().filter { it.id != from.id }.forEach { target ->
+                GoalRow(target.name, counted(target.calls.size, "call")) {
+                    onDone()
+                    changed("${counted(picked.size, "call")} copied to ${target.name}", workspace.collections.change(target.id) { it.plusSaved(picked) })
+                }
+            }
         }
     }
 }
@@ -393,11 +411,20 @@ internal fun SavedCallScreen(
     fun edit(form: CallForm) {
         workspace.callForm = form
     }
+
+    fun duplicate() = edit(CallForm(collection.id, null, saved.call, saved.group))
+
+    fun remove() {
+        workspace.savedId = null
+        changed("Removed from ${collection.name}", workspace.collections.change(collection.id) { all -> all.minusCalls(listOf(saved.id)) })
+    }
     val original = saved.original
     val menu = listOfNotNull(
-        MenuAction(ToolIcons.Plus, "Duplicate and edit") { edit(CallForm(collection.id, null, saved.call, saved.group)) },
+        MenuAction(ToolIcons.Copy, "Duplicate and edit") { duplicate() },
         MenuAction(ToolIcons.Save, "Copy to another collection") { isCopied = true }.takeIf { workspace.collections.all.value.orEmpty().size > 1 },
-        original?.let { MenuAction(ToolIcons.Compare, "Compare with before my changes") { workspace.compareForm = CompareForm(it, saved.call) } },
+        MenuAction(ToolIcons.Share, "Share this call") { workspace.share(ShareForm(listOf(saved.call), saved.call.label)) },
+        MenuAction(ToolIcons.Compare, "Compare with another call") { workspace.compareWith = saved.call },
+        original?.let { MenuAction(ToolIcons.Compare, "Compare with before my edit") { workspace.compareForm = CompareForm(it, saved.call) } },
         original?.let {
             MenuAction(ToolIcons.Undo, "Undo my changes") {
                 changed(
@@ -418,10 +445,7 @@ internal fun SavedCallScreen(
                 )
             }
         },
-        MenuAction(ToolIcons.Trash, "Remove from collection") {
-            workspace.savedId = null
-            changed("Removed from ${collection.name}", workspace.collections.change(collection.id) { all -> all.minusCalls(listOf(saved.id)) })
-        },
+        MenuAction(ToolIcons.Trash, "Remove from collection", isDanger = true) { remove() },
     )
     val facts = listOfNotNull(
         "Saved in" to collection.name,
@@ -430,10 +454,12 @@ internal fun SavedCallScreen(
         if (original != null) "Changed" to "Edited after it was saved" else null,
         if (workspace.mocking == null) null else saved.playFact()?.let { "Play back" to it },
     )
-    CallDetails(saved.call, workspace, facts, saved.call.compareActions(workspace) + menu, isSaved = true) {
-        BarAction(ToolIcons.Edit, "Edit", { edit(CallForm(collection.id, saved, saved.call, saved.group)) })
-        BarAction(ToolIcons.Share, "Share", { workspace.share(ShareForm(listOf(saved.call), saved.call.label)) })
+    val strip = @Composable { CallStrip(ToolIcons.Save, listOf(collection.name, saved.group).filter { it.isNotEmpty() }.joinToString(), saved.tag) }
+    CallDetails(saved.call, workspace, facts, menu, isSaved = true, strip = strip) {
+        BarAction(ToolIcons.Edit, "Edit", { edit(CallForm(collection.id, saved, saved.call, saved.group)) }, isMain = true)
         if (workspace.mocking != null) BarAction(ToolIcons.Mock, "Mock", { workspace.mock(saved.call) })
+        BarAction(ToolIcons.Copy, "Duplicate", ::duplicate)
+        BarAction(ToolIcons.Trash, "Remove", ::remove)
     }
     if (isCopied) CopySheet(workspace, collection, listOf(saved), onDismiss = { isCopied = false }) { isCopied = false }
 }

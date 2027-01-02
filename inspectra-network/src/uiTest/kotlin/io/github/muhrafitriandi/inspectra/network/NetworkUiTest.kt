@@ -1,6 +1,5 @@
 package io.github.muhrafitriandi.inspectra.network
 
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -20,7 +19,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -86,8 +84,10 @@ class NetworkUiTest {
         waitFor("No call matches")
         onNodeWithText("Clear search and filters").performClick()
 
-        onNodeWithText("/users?token=•••").performClick()
+        onNodeWithText("/users").performClick()
         waitFor("Response body")
+        scrollTo("token")
+        onNodeWithText("abc", substring = true).assertDoesNotExist()
         scrollTo("\"Ana\"")
         scrollTo("\"•••\"")
         back()
@@ -113,9 +113,11 @@ class NetworkUiTest {
         show(2)
         onNodeWithText("Status").performClick()
         onNode(isToggleable() and hasText("5xx")).performClick()
+        // The menu stays, for more than one status.
+        back()
         waitFor("1 of 2 calls")
-        // Not a tap: the first one would only close the menu.
-        onNodeWithContentDescription("Clear the status filter").performSemanticsAction(SemanticsActions.OnClick)
+        onNodeWithText("/users").assertDoesNotExist()
+        onNodeWithContentDescription("Clear the status filter").performClick()
         waitFor("/users")
         onNodeWithText("2 calls").assertExists()
     }
@@ -127,7 +129,9 @@ class NetworkUiTest {
         call("https://a.b/many", answer = items.joinToString(",", "[", "]"))
         show(1)
         onNodeWithText("/many").performClick()
-        onNodeWithContentDescription("Find in this call").performClick()
+        onNode(isToggleable() and hasText("JSON")).performClick()
+        waitFor("Find in this call")
+        onNodeWithText("Find in this call").performClick()
         onNode(hasSetTextAction()).performTextInput("id  n299")
         waitFor("None")
         onNode(hasSetTextAction()).performTextReplacement("n299")
@@ -140,7 +144,7 @@ class NetworkUiTest {
     fun shows_all_of_it_as_json() = runComposeUiTest {
         call("https://a.b/users?page=2", answer = """{"name":"Ana"}""")
         show(1)
-        onNodeWithText("/users?page=2").performClick()
+        onNodeWithText("/users").performClick()
         onNode(isToggleable() and hasText("JSON")).performClick()
         waitFor("\"page\": \"2\"")
         scrollTo("\"name\": \"Ana\"")
@@ -170,8 +174,8 @@ class NetworkUiTest {
         waitUntil(timeoutMillis = 10_000) { farthestItem() > 1_000 }
     }
 
-    private fun ComposeUiTest.farthestItem() = onAllNodes(hasText("id  ", substring = true)).fetchSemanticsNodes().maxOfOrNull { node ->
-        node.config[SemanticsProperties.Text].joinToString("").substringAfter("id  ").toInt()
+    private fun ComposeUiTest.farthestItem() = onAllNodes(hasText("id ", substring = true) and hasClickAction()).fetchSemanticsNodes().maxOfOrNull { node ->
+        node.config[SemanticsProperties.Text].joinToString("").substringAfter("id ").toIntOrNull() ?: 0
     } ?: 0
 
     @Test
@@ -246,8 +250,8 @@ class NetworkUiTest {
         call("https://a.b/orders", status = 500)
         show(2)
         onNodeWithText("/orders").performClick()
-        onNodeWithContentDescription("More").performClick()
-        onNodeWithText("Report a problem").performClick()
+        onNodeWithText("Report").performClick()
+        onNodeWithText("Report a problem").assertIsDisplayed()
         onNode(hasContentDescription("What did you expect?") and hasSetTextAction()).performTextInput("It works")
         onAllNodes(hasText("Share")).onLast().performClick()
         waitUntil(timeoutMillis = 10_000) { shared.isNotEmpty() }

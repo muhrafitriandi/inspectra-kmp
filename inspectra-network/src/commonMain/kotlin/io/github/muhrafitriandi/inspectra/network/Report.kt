@@ -34,10 +34,10 @@ internal fun reportText(
         "${index + 1}. ${clockTime(step.startedAt)} ${step.method} ${step.address.path}: ${step.code}$took"
     }
     return listOfNotNull(
-        "## ${call.method} ${call.address.path}: ${call.code}",
+        "## ${call.method} ${call.address.path} ${if (call.outcome is Outcome.Failed) "got no answer" else "answered ${call.code}"}",
         // Two spaces at the end of a line break it.
         facts.joinToString("  \n") { (name, value) -> "**$name:** $value" },
-        if (steps.isEmpty()) null else "### Calls before it\n\n${steps.joinToString("\n")}",
+        if (steps.isEmpty()) null else "### What the app did before\n${steps.joinToString("\n")}",
         "### More\n\nThe attached file has these calls with their headers and bodies. Inspectra opens it.",
     ).joinToString("\n\n")
 }

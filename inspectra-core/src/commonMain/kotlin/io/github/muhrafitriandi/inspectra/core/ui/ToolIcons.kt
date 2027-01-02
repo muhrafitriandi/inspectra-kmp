@@ -19,13 +19,14 @@ public object ToolIcons {
     public val Forward: ImageVector = icon("M9 6l6 6-6 6")
     public val Search: ImageVector = icon("M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5")
     public val Copy: ImageVector = icon("M8 8h12v12H8zM16 8V4H4v12h4")
-    public val More: ImageVector = icon("M12 5.5v.01M12 12v.01M12 18.5v.01", width = 3f)
-    public val Check: ImageVector = icon("M5 12.5l4.5 4.5L19 7", width = 3f)
+    public val More: ImageVector = icon("M12 5.5v.01M12 12v.01M12 18.5v.01")
+    public val Check: ImageVector = icon(CHECK)
     public val Pause: ImageVector = icon("M8 5v14M16 5v14")
     public val Play: ImageVector = icon("M8 5l11 7-11 7z")
     public val Trash: ImageVector = icon("M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13")
     public val Settings: ImageVector = icon("M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4")
     public val Network: ImageVector = icon("M4 8h13l-3-3M20 16H7l3 3")
+    public val Again: ImageVector = icon("M5 12a7 7 0 1 1 2 5M5 20v-4h4")
     public val Undo: ImageVector = icon("M9 7L4 12l5 5M4 12h10a5 5 0 0 1 5 5v2")
     public val Group: ImageVector = icon("M3 7V5h7l2 2h9v12H3z")
     public val Save: ImageVector = icon("M6 4h12v16l-6-4-6 4z")
@@ -39,7 +40,17 @@ public object ToolIcons {
     public val Warning: ImageVector = icon("M12 4l9 16H3zM12 10v4M12 17v.01")
     public val Plus: ImageVector = icon("M12 5v14M5 12h14")
     public val Mock: ImageVector = icon("M5 4h14v16H5zM9 9h6M9 13h6")
-    public val Braces: ImageVector = icon("M9 4H8a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h1M15 4h1a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-1")
+    public val Braces: ImageVector =
+        icon("M9 4H7.5Q6 4 6 5.5V10L4 12l2 2v4.5Q6 20 7.5 20H9M15 4h1.5Q18 4 18 5.5V10l2 2-2 2v4.5Q18 20 16.5 20H15")
+    public val Wrap: ImageVector = icon("M4 6h16M4 12h13a3 3 0 0 1 0 6h-4l2-2M4 18h5")
+
+    /** The signs of a difference, drawn small: with a thinner line they would be hard to see. So are the marks in a box. */
+    public val Added: ImageVector = icon("M12 5v14M5 12h14", width = 3f)
+    public val Removed: ImageVector = icon("M5 12h14", width = 3f)
+    public val Changed: ImageVector = icon("M5 12c2-4 5-4 7 0s5 4 7 0", width = 3f)
+    internal val CheckInChip = icon(CHECK, width = 2.5f)
+    internal val CheckInTick = icon(CHECK, width = 3f)
+    internal val CheckInBox = icon(CHECK, width = 3.5f)
 
     private fun icon(path: String, width: Float = 1.8f) = ImageVector.Builder(defaultWidth = 20.dp, defaultHeight = 20.dp, viewportWidth = 24f, viewportHeight = 24f)
         .addPath(
@@ -50,3 +61,5 @@ public object ToolIcons {
             strokeLineJoin = StrokeJoin.Round,
         ).build()
 }
+
+private const val CHECK = "M5 12.5l4.5 4.5L19 7"

@@ -99,7 +99,7 @@ internal fun NetworkCall.toMock(id: Long): Mock {
 private val OfTheOriginalBody: Set<String> = setOf("content-length", "content-encoding", "transfer-encoding")
 
 /** With these, the app's cache could keep the mock and go on answering with it after it is switched off. */
-private val ForCaches = setOf("etag", "last-modified", "expires", "cache-control", "age")
+private val ForCaches = setOf("date", "etag", "last-modified", "expires", "cache-control", "age")
 
 /** Without what could contradict the body, which is always sent as UTF-8. */
 internal fun MockAnswer.withHonestHeaders(): MockAnswer = copy(

@@ -10,12 +10,14 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -44,6 +46,9 @@ internal class FloatingButton(
     private var startX = 0f
     private var startY = 0f
     private var dragging = false
+
+    /** On the way to its side after someone let it go. */
+    private var isSettling = false
     private var target: HideTarget? = null
 
     private var watching: Job? = null
@@ -54,12 +59,12 @@ internal class FloatingButton(
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
-        strokeWidth = dp(2f)
+        strokeWidth = dp(ButtonLook.STROKE)
         strokeCap = Paint.Cap.ROUND
     }
     private val letters = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
-        textSize = dp(12f)
+        textSize = dp(ButtonLabel.TEXT)
         typeface = Typeface.DEFAULT_BOLD
         textAlign = Paint.Align.CENTER
     }
@@ -97,6 +102,7 @@ internal class FloatingButton(
 
     override fun onDetachedFromWindow() {
         watching?.cancel()
+        stopSettling()
         showTarget(false)
         (parent as? View)?.removeOnLayoutChangeListener(relayout)
         super.onDetachedFromWindow()
@@ -109,32 +115,40 @@ internal class FloatingButton(
             val start = sizePx / 2f - dp(ButtonLook.LINE / 2)
             canvas.drawLine(start, sizePx / 2f + dp(y), start + dp(length), sizePx / 2f + dp(y), line)
         }
-        state.badge?.let { drawLabel(canvas, it, right = sizePx.toFloat(), top = 0f, ButtonLook.PROBLEMS, corner = dp(ButtonLook.LABEL / 2)) }
-        state.note?.let { drawLabel(canvas, it, right = null, top = sizePx - dp(ButtonLook.LABEL), ButtonLook.NOTE, corner = dp(5f)) }
+        state.badge?.let { drawLabel(canvas, it, ButtonLabel.Badge) }
+        state.note?.let { drawLabel(canvas, it, ButtonLabel.Note) }
     }
 
-    /** @param right null for the middle. */
     private fun drawLabel(
         canvas: Canvas,
         text: String,
-        right: Float?,
-        top: Float,
-        color: Int,
-        corner: Float,
+        label: ButtonLabel,
     ) {
-        val height = dp(ButtonLook.LABEL)
-        val width = maxOf(height, letters.measureText(text) + dp(10f))
-        val left = (right ?: ((sizePx + width) / 2)) - width
-        fill.color = color
-        canvas.drawRoundRect(left, top, left + width, top + height, corner, corner, fill)
+        val height = dp(label.height)
+        val width = maxOf(height, letters.measureText(text) + 2 * dp(label.inset))
+        val left = (label.right?.let(::dp) ?: ((sizePx + width) / 2)) - width
+        val top = dp(label.top)
+        fill.color = label.color
+        canvas.drawRoundRect(left, top, left + width, top + height, dp(label.corner), dp(label.corner), fill)
         canvas.drawText(text, left + width / 2, top + height / 2 - (letters.ascent() + letters.descent()) / 2, letters)
     }
 
     fun place() {
         if (dragging || !isAttachedToWindow) return
         val area = area()
-        x = store.position.x(area, sizePx.toFloat())
-        y = store.position.y(area, sizePx.toFloat())
+        val toX = store.position.x(area, sizePx.toFloat())
+        val toY = store.position.y(area, sizePx.toFloat())
+        if (isSettling) {
+            animate().x(toX).y(toY).setDuration(ButtonLook.SETTLE_MILLIS).setInterpolator(DecelerateInterpolator()).withEndAction { isSettling = false }
+        } else {
+            x = toX
+            y = toY
+        }
+    }
+
+    private fun stopSettling() {
+        isSettling = false
+        animate().cancel()
     }
 
     private fun area(): ButtonArea {
@@ -142,9 +156,9 @@ internal class FloatingButton(
         val insets = ViewCompat.getRootWindowInsets(this)
             ?.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
         return ButtonArea(
-            left = (insets?.left ?: 0).toFloat(),
+            left = (insets?.left ?: 0) + dp(ButtonLook.GAP),
             top = (insets?.top ?: 0).toFloat(),
-            right = window.width - (insets?.right ?: 0).toFloat(),
+            right = window.width - (insets?.right ?: 0) - dp(ButtonLook.GAP),
             bottom = window.height - (insets?.bottom ?: 0).toFloat(),
         )
     }
@@ -154,6 +168,7 @@ internal class FloatingButton(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                stopSettling()
                 downX = event.rawX
                 downY = event.rawY
                 startX = x
@@ -179,7 +194,7 @@ internal class FloatingButton(
                 val hides = area.hides(x, y, sizePx.toFloat())
                 // Hidden or not, it comes back where it was before: the middle is no place for it.
                 if (!hides) store.position = ButtonPosition.nearest(x, y, sizePx.toFloat(), area)
-                endTouch()
+                endTouch(settles = !hides)
                 if (hides) session.button.choose(ButtonChoice.HiddenUntilReopened)
             } else {
                 endTouch()
@@ -191,8 +206,9 @@ internal class FloatingButton(
         return true
     }
 
-    private fun endTouch() {
+    private fun endTouch(settles: Boolean = false) {
         dragging = false
+        isSettling = settles
         showTarget(false)
         place()
     }
@@ -200,7 +216,7 @@ internal class FloatingButton(
     private fun showTarget(isShown: Boolean) {
         val window = parent as? ViewGroup ?: return
         target?.let(window::removeView)
-        target = if (isShown) HideTarget(context as Activity, bottom = window.height - area().bottom.toInt()).also(window::addView) else null
+        target = if (isShown) HideTarget(context as Activity, window.height, bottom = window.height - area().bottom.toInt()).also(window::addView) else null
     }
 
     private fun dp(value: Float): Float = value * resources.displayMetrics.density
@@ -211,33 +227,41 @@ internal class FloatingButton(
 }
 
 /** Says what dropping the button here does. */
-@SuppressLint("ViewConstructor", "AppCompatCustomView", "SetTextI18n")
+@SuppressLint("ViewConstructor", "SetTextI18n")
 private class HideTarget(
     activity: Activity,
+    windowHeight: Int,
+    /** What the system or the keyboard covers. */
     bottom: Int,
-) : TextView(activity) {
-    private val ground = GradientDrawable()
+) : FrameLayout(activity) {
+    private val density = resources.displayMetrics.density
+    private val ground = GradientDrawable().apply { cornerRadius = HideTargetLook.CORNER * density }
 
     var isHit: Boolean = false
         set(value) {
             field = value
-            ground.setColor(if (value) ButtonLook.PROBLEMS else 0xDD15181C.toInt())
+            ground.setColor(if (value) HideTargetLook.HIT else HideTargetLook.GROUND)
+            val dash = if (value) 0f else HideTargetLook.DASH * density
+            ground.setStroke((HideTargetLook.STROKE * density).toInt(), Color.WHITE, dash, dash)
         }
 
     init {
-        val density = resources.displayMetrics.density
-        text = HIDE_TARGET
         isHit = false
-        ground.cornerRadius = 24 * density
-        ground.setStroke((2 * density).toInt(), Color.WHITE)
-        background = ground
-        setTextColor(Color.WHITE)
-        textSize = 14f
-        setPadding((18 * density).toInt(), (12 * density).toInt(), (18 * density).toInt(), (12 * density).toInt())
-        // Below the button, which the finger holds over it.
-        elevation = 5 * density
-        layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            bottomMargin = bottom + (24 * density).toInt()
+        background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, HideTargetLook.GROUND))
+        setPadding(0, 0, 0, bottom)
+        val label = TextView(activity).apply {
+            text = HIDE_TARGET
+            background = ground
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, HideTargetLook.TEXT)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            val (x, y) = ((HideTargetLook.INSET_X + HideTargetLook.STROKE) * density).toInt() to ((HideTargetLook.INSET_Y + HideTargetLook.STROKE) * density).toInt()
+            setPadding(x, y, x, y)
         }
+        addView(label, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        // Below the button, which the finger holds over it. Without a shadow of its own.
+        elevation = 5 * density
+        outlineProvider = null
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (windowHeight * HideTargetLook.SHARE).toInt() + bottom, Gravity.BOTTOM)
     }
 }

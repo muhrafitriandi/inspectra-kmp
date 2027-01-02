@@ -41,6 +41,11 @@ The look and the flows were explored in a clickable prototype, whose direction i
 - **Editor:** pick or type any method, a status from 200 to 999, and a delay up to 600,000 ms. Shortcuts for common situations: empty list, server error, signed out, no connection, timeout.
 - **Body:** Fields and JSON edit the same text ([section 6](#6-editing-a-body)).
 
+### Look
+
+- One look, and it is dark, whatever the phone is set to. Colours, type and sizes come from the approved prototype and stand in `InspectraTheme`; controls in `core/ui` are used by every screen.
+- Movement comes from `InspectraMotion`: 150 ms for a part that changes in its place, 200 ms for what comes onto the screen, always with the same easing.
+
 ## 4. Structure
 
 No new module. `inspectra` keeps the shell, `inspectra-network` gets collections, compare and the editors, and `inspectra-core` gets three small additions and the parts that all screens share (`core/ui`).

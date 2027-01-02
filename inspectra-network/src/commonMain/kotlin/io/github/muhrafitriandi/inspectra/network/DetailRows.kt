@@ -44,18 +44,36 @@ internal sealed interface DetailRow {
     }
 
     data class Note(override val text: String) : DetailRow
+
+    /** Where a search in the call starts. */
+    data object Find : DetailRow {
+        override val text get() = ""
+    }
+}
+
+/** @property rows that stand under [head] while it is open. */
+internal class DetailPart(
+    val head: DetailRow.Head,
+    val rows: List<DetailRow>,
+) {
+    val all: List<DetailRow> get() = listOf(head) + rows
+}
+
+internal fun List<DetailRow>.byPart(): List<DetailPart> {
+    val heads = indices.filter { this[it] is DetailRow.Head }
+    return heads.mapIndexed { index, at -> DetailPart(this[at] as DetailRow.Head, subList(at + 1, heads.getOrNull(index + 1) ?: size)) }
 }
 
 /**
  * How someone looks at a call.
  *
  * @property toggled the parts that aren't as they start: a part with many headers starts closed.
- * @property closed the groups of both bodies that are closed, as the part's name and the path.
+ * @property groups of both bodies that aren't as they start, as the part's name and the path.
  */
 internal data class DetailView(
     val asJson: Boolean = false,
     val toggled: Set<CallPart> = emptySet(),
-    val closed: Set<String> = emptySet(),
+    val groups: Set<String> = emptySet(),
 )
 
 /**
@@ -67,8 +85,9 @@ internal fun NetworkCall.detailRows(
     isSearching: Boolean = false,
     facts: List<Pair<String, String>> = emptyList(),
 ): List<DetailRow> = buildList {
+    val findPart = listOf(CallPart.ResponseBody, CallPart.RequestBody).firstOrNull { bodyOf(it)?.text != null }
     CallPart.entries.forEach { part ->
-        val pairs = if (part == CallPart.General) general() + facts else pairsOf(part)
+        val pairs = if (part == CallPart.General) general().drop(1) + facts else pairsOf(part)
         val body = bodyOf(part)
         val note = when {
             part == CallPart.General -> ""
@@ -82,6 +101,7 @@ internal fun NetworkCall.detailRows(
         val isOpen = isSearching || startsOpen(part) != (part in view.toggled)
         add(DetailRow.Head(part, note, isOpen, canCopy = body == null || body.text != null))
         if (!isOpen) return@forEach
+        if (part == findPart) add(DetailRow.Find)
         when {
             body != null -> addBody(part, body, view, isSearching)
             view.asJson && part != CallPart.General -> addLines(pairsAsJson(pairs))
@@ -110,8 +130,8 @@ private fun MutableList<DetailRow>.addBody(
         view.asJson -> addLines(json)
 
         else -> {
-            val closed = if (isSearching) emptySet() else view.closed.mapNotNullTo(mutableSetOf()) { it.removePrefix("$part ").takeIf { path -> path != it } }
-            val rows = treeRows(json, closed)
+            val toggled = view.groups.mapNotNullTo(mutableSetOf()) { it.removePrefix("$part ").takeIf { path -> path != it } }
+            val rows = treeRows(json, toggled, isAllOpen = isSearching)
             if (rows.isEmpty()) add(DetailRow.Note(if (json is JsonArray) "An empty list" else "An empty object"))
             rows.forEach { add(DetailRow.Tree(part, it)) }
         }

@@ -1,12 +1,16 @@
 package io.github.muhrafitriandi.inspectra.network
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -14,12 +18,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.muhrafitriandi.inspectra.core.LocalToolHost
 import io.github.muhrafitriandi.inspectra.core.Redaction
+import io.github.muhrafitriandi.inspectra.core.Tone
 import io.github.muhrafitriandi.inspectra.core.ToolStorage
 import io.github.muhrafitriandi.inspectra.core.ui.InspectraTheme
-import io.github.muhrafitriandi.inspectra.core.ui.TextAction
 import io.github.muhrafitriandi.inspectra.core.ui.ToolIcons
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -152,21 +158,30 @@ internal fun PlayBackNote(workspace: Workspace) {
     if (workspace.mocking == null) return
     val host = LocalToolHost.current
     val colors = InspectraTheme.colors
+    val active = colors.of(Tone.Active)
     Row(
-        Modifier.fillMaxWidth().background(colors.surface).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxWidth().background(colors.tintOf(Tone.Active, .14f)).padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(ToolIcons.Play, contentDescription = null, Modifier.size(20.dp))
+        Icon(ToolIcons.Play, contentDescription = null, Modifier.size(20.dp), active)
         Column(Modifier.weight(1f)) {
-            Text("Playing back ${collection.name}", style = InspectraTheme.strong)
+            Text("Playing back ${collection.name}", color = active, style = InspectraTheme.strong.copy(lineHeight = InspectraTheme.strong.fontSize * 1.3f))
             val played = collection.calls.count { it.whyNotPlayed == null }
-            Text("${counted(played, "call")} answered by it, all others by the server", color = colors.muted, style = InspectraTheme.small)
+            val text = if (played == 1) "1 call is answered from the file, not by the server" else "$played calls are answered from the file, not by the server"
+            Text(text, color = active, style = InspectraTheme.small.copy(lineHeight = InspectraTheme.small.fontSize * 1.3f))
         }
-        TextAction("Stop", {
-            workspace.playBack.play(null)
-            host.message("The server answers again") { workspace.playBack.play(collection.id) }
-        })
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(active)
+                .clickable(role = Role.Button) {
+                    workspace.playBack.play(null)
+                    host.message("The server answers again") { workspace.playBack.play(collection.id) }
+                }.heightIn(min = 38.dp)
+                .padding(horizontal = 14.dp),
+            Alignment.Center,
+        ) { Text("Stop", color = colors.background, style = InspectraTheme.action) }
     }
 }
 

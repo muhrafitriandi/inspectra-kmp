@@ -2,7 +2,6 @@ package io.github.muhrafitriandi.inspectra.network
 
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
@@ -129,7 +128,9 @@ class CompareUiTest {
     fun two_selected_calls_are_compared_and_shared_without_personal_data() = runComposeUiTest {
         start()
         onAllNodes(hasText("/orders")).onFirst().performTouchInput { longClick() }
-        onNode(hasText("Compare")).assertDoesNotExist()
+        onNodeWithText("Compare").performClick()
+        waitFor("Pick two calls to compare")
+        onNodeWithText("1 selected").assertExists()
         onAllNodes(hasText("/orders")).onLast().performClick()
         onNodeWithText("Compare").performClick()
         waitFor("201 became 422")
@@ -153,6 +154,8 @@ class CompareUiTest {
         onNodeWithContentDescription("More").performClick()
         onNodeWithText("Compare").performClick()
         waitFor("There is no other call yet")
-        onNode(hasContentDescription("Close")).performClick()
+        host.back()
+        waitForIdle()
+        onNodeWithText("There is no other call yet", substring = true).assertDoesNotExist()
     }
 }

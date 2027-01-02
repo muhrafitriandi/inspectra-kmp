@@ -177,7 +177,7 @@ class FloatingButtonTest {
         find(button).click()
         find(By.desc("Settings")).click()
         screenshot("settings")
-        find(By.text("Hide for 10 seconds")).click()
+        find(By.text("Hide: for 10 seconds")).click()
         find(By.text("Tap screen"))
         assertNull("hidden", device.wait(Until.findObject(button), 2_000))
         assertTrue("back", device.wait(Until.hasObject(button), 15_000))
