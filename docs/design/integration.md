@@ -1,8 +1,8 @@
 # Design: simple integration and redaction
 
-Status: **proposal, waiting for approval**. Date: 2 January 2027. No code has changed yet.
+Status: **approved** on 2 January 2027.
 
-Once approved, it replaces [0004](../adr/0004-store-builds.md) (nothing at all in store builds), the environment part of [0005](../adr/0005-toolbox.md), and GitHub Packages.
+It replaces [0004](../adr/0004-store-builds.md) (nothing at all in store builds), the environment part of [0005](../adr/0005-toolbox.md), and GitHub Packages.
 
 ## 1. What a developer does
 
@@ -283,9 +283,3 @@ Use one adapter for each client. A Ktor client that runs on OkHttp takes only th
 5. Try it in `kmp-mobile-template`, on a branch.
 
 Steps 1 to 3 are one pull request, step 4 is another. iOS tests run only when asked for, and are needed once before the first release.
-
-## 12. To decide
-
-1. **`redact` masks names everywhere,** not only in headers. Agreed?
-2. **Lowest Ktor version 3.3.3.** Agreed?
-3. **A tiny no-op in release** replaces "nothing at all". Already your preference; approving this document makes it final.
