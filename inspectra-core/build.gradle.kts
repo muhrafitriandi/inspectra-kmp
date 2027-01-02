@@ -7,6 +7,7 @@ plugins {
 
 kotlin {
     explicitApi()
+    compilerOptions { optIn.add("io.github.muhrafitriandi.inspectra.core.InternalInspectraApi") }
     android {
         namespace = "io.github.muhrafitriandi.inspectra.core"
         compileSdk = 37

@@ -72,6 +72,37 @@ A dialog covers the button. Long-press the app's icon and choose "Inspectra" ins
 
 3. Call `startDevTools()` in the `init` of the SwiftUI `App`, or in the app delegate.
 
+## Show network calls
+
+For apps that use Ktor 3.2 or newer.
+
+1. Let shared code take extra configuration for its client. It doesn't need to know what that is for:
+
+   ```kotlin
+   fun createHttpClient(extra: HttpClientConfig<*>.() -> Unit = {}) = HttpClient {
+       // the app's own plugins
+       extra()
+   }
+   ```
+
+2. Add `io.github.muhrafitriandi.inspectra:inspectra-network-ktor:0.1.0-SNAPSHOT` next to the `inspectra` dependency, for internal builds only.
+3. In the folder that only internal builds compile:
+
+   ```kotlin
+   private val network = NetworkTool(Redaction.Default.withNames("nationalId"))
+
+   fun HttpClientConfig<*>.devTools() = inspect(network)
+
+   // and in Inspectra.start: tools = listOf(network)
+   ```
+
+4. In the folder for store builds, `fun HttpClientConfig<*>.devTools() = Unit`.
+5. Create the client with `createHttpClient { devTools() }`.
+
+The list shows every attempt, also retries, redirects and token refreshes. Secrets are masked before a call is stored, by their names: add the names your app uses. Bodies other than JSON and forms have no names, so only their size is shown. `NetworkTool(showOtherText = true)` shows HTML, XML and plain text too.
+
+Not shown: the content of streamed uploads, server-sent events and WebSockets, and calls that don't go through a client with `inspect`, such as images loaded by another library.
+
 ## Check the store build
 
 ```bash
@@ -99,7 +130,9 @@ val redaction = Redaction.Default
     .showing("nextPageToken")             // not a secret, although it says token
 ```
 
-It judges by names. It can't recognise a secret in free text or in the path of a URL.
+If the tool has screens of its own, `ToolBackHandler { … }` makes Back go through them first.
+
+Redaction judges by names. It can't recognise a secret in free text or in the path of a URL. Links in text are masked with `urlsIn`.
 
 ## Your own way in
 

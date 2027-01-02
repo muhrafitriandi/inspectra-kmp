@@ -22,14 +22,18 @@ jobs:
         with: { path: ~/.konan, key: "konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}" }
       - run: .github/ci-gradle.sh
       - name: Shared tests on the simulator
-        run: ./gradlew iosSimulatorArm64Test
+        run: ./gradlew iosSimulatorArm64Test --continue
+      # Runs after a failure too: another run for the rest would cost more than finishing this one.
       - name: Build the test app
+        id: app
+        if: ${{ !cancelled() }}
         working-directory: ios-tests
         run: |
           brew list xcodegen >/dev/null 2>&1 || brew install -q xcodegen
           xcodegen generate
           xcodebuild build-for-testing -project TestHost.xcodeproj -scheme TestHost -destination "generic/platform=iOS Simulator" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { grep -E "error|e: |went wrong" build.log; exit 1; }
       - name: Button and panel on an iPhone and an iPad
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         working-directory: ios-tests
         run: |
           udid() { xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if x['name'].startswith('$1')))"; }

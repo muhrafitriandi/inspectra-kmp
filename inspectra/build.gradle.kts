@@ -7,6 +7,7 @@ plugins {
 
 kotlin {
     explicitApi()
+    compilerOptions { optIn.add("io.github.muhrafitriandi.inspectra.core.InternalInspectraApi") }
     android {
         namespace = "io.github.muhrafitriandi.inspectra"
         compileSdk = 37
@@ -24,7 +25,17 @@ kotlin {
         }
         commonTest.dependencies { implementation(kotlin("test")) }
         androidMain.dependencies { implementation(libs.activity.compose) }
+        // Needs a screen, so not the host: the Android device tests and the iOS simulator run these.
+        val uiTest = "src/uiTest/kotlin"
+        iosTest {
+            kotlin.srcDir(uiTest)
+            dependencies { implementation(libs.compose.ui.test) }
+        }
+        getByName("androidDeviceTest").kotlin.srcDir(uiTest)
         getByName("androidDeviceTest").dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.compose.ui.test)
+            implementation(libs.compose.ui.test.manifest)
             implementation(libs.test.core)
             implementation(libs.test.junit)
             implementation(libs.test.runner)
