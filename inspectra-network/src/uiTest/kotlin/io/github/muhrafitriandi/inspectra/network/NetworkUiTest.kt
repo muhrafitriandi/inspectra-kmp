@@ -122,16 +122,16 @@ class NetworkUiTest {
 
     @Test
     fun finds_a_text_inside_a_call() = runComposeUiTest {
-        val items = List(300) { """{"id":$it}""" }
+        // Not only a number: the time of the call could have it too.
+        val items = List(300) { """{"id":"n$it"}""" }
         call("https://a.b/many", answer = items.joinToString(",", "[", "]"))
         show(1)
         onNodeWithText("/many").performClick()
         onNodeWithContentDescription("Find in this call").performClick()
-        onNode(hasSetTextAction()).performTextInput("id  299")
+        onNode(hasSetTextAction()).performTextInput("id  n299")
         waitFor("None")
-        onNode(hasSetTextAction()).performTextReplacement("299")
-        // The list item 299, and the id in it.
-        waitFor("id  299")
+        onNode(hasSetTextAction()).performTextReplacement("n299")
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("n299", substring = true) and !hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         back()
         onNode(hasSetTextAction()).assertDoesNotExist()
     }
