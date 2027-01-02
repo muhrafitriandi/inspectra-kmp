@@ -44,6 +44,16 @@ class MockTest {
     }
 
     @Test
+    fun a_path_fits_every_server() {
+        assertTrue(matches("/v1/users", "https://a.b/v1/users"))
+        assertTrue(matches("/v1/users", "https://ana:x@other.b:8080/v1/users?page=1"))
+        assertTrue(matches("/v1/users/*", "https://a.b/v1/users/12"))
+        assertTrue(matches("/users?page=2", "https://a.b/users?sort=up&page=2"))
+        assertTrue(matches("/", "https://a.b"))
+        assertFalse(matches("/users", "https://a.b/v1/users"), "it starts where the path does")
+    }
+
+    @Test
     fun method_and_body_narrow_it_down() {
         val mock = Mock(1, method = "POST", url = "*/graphql", bodyContains = "query Users")
         assertTrue(mock.matches("post", "https://a.b/graphql", "{query Users}".encodeToByteArray()))
@@ -75,7 +85,7 @@ class MockTest {
             outcome = Outcome.Done,
         )
         val answer = MockAnswer(status = 422, headers = listOf("Content-Type" to "application/json"), body = "{\n  \"a\": 1\n}")
-        assertEquals(Mock(3, method = "POST", url = "https://a.b/users", answer = answer), call.toMock(3))
+        assertEquals(Mock(3, method = "POST", url = "/users", answer = answer), call.toMock(3))
         assertTrue(call.toMock(3).matches("POST", "https://ana:x@a.b/users?token=secret", null))
     }
 

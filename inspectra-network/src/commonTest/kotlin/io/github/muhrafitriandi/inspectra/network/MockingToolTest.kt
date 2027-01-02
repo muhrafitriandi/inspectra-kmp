@@ -57,6 +57,37 @@ class MockingToolTest {
     }
 
     @Test
+    fun a_copy_stands_below_and_waits() {
+        val tool = tool()
+        tool.save(mock(1))
+        tool.save(mock(2, status = 500))
+        tool.duplicate(mock(2, status = 500))
+        assertEquals(listOf(2L to true, 3L to false, 1L to true), tool.mocks.value?.map { it.id to it.isOn })
+    }
+
+    @Test
+    fun a_deleted_mock_comes_back_where_it_was() {
+        val tool = tool()
+        listOf(1L, 2, 3).forEach { tool.save(mock(it)) }
+        tool.delete(2)
+        tool.restore(mock(2), 1)
+        assertEquals(listOf(3L, 2, 1), tool.mocks.value?.map { it.id })
+        tool.delete(1)
+        tool.delete(2)
+        tool.restore(mock(1), 2)
+        assertEquals(listOf(3L, 1), tool.mocks.value?.map { it.id }, "the list got shorter meanwhile")
+    }
+
+    @Test
+    fun counts_how_often_a_mock_answered() = runTest {
+        val tool = tool()
+        tool.save(mock(1))
+        repeat(2) { tool.answer() }
+        tool.answer("https://a.b/other")
+        assertEquals(mapOf(1L to 2), tool.hits.value)
+    }
+
+    @Test
     fun mocks_survive_a_restart() = runTest {
         val storage = FakeStorage()
         val answer = MockAnswer(MockFailure.Timeout, 503, listOf("X" to "\"1\""), "{\n}", 900)

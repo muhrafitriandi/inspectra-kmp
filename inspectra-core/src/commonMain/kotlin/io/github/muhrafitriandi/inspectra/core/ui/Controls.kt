@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -98,14 +99,16 @@ public fun ToolButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     isMain: Boolean = false,
+    isOn: Boolean = true,
 ) {
     val colors = InspectraTheme.colors
     val ink = if (isMain) colors.onInk else colors.ink
     Row(
         modifier
             .clip(RoundedCornerShape(10.dp))
+            .alpha(if (isOn) 1f else .4f)
             .background(if (isMain) colors.ink else colors.surface)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(isOn, role = Role.Button, onClick = onClick)
             .heightIn(min = 44.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),

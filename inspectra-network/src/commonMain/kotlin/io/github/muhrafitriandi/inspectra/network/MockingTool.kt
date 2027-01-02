@@ -1,7 +1,6 @@
 package io.github.muhrafitriandi.inspectra.network
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -9,7 +8,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.muhrafitriandi.inspectra.core.InspectraTool
 import io.github.muhrafitriandi.inspectra.core.InternalInspectraApi
 import io.github.muhrafitriandi.inspectra.core.Tone
-import io.github.muhrafitriandi.inspectra.core.ToolBackHandler
 import io.github.muhrafitriandi.inspectra.core.ToolRisk
 import io.github.muhrafitriandi.inspectra.core.ToolStatus
 import io.github.muhrafitriandi.inspectra.core.ToolStorage
@@ -54,6 +52,12 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
     /** The newest first, which is also the order in which they are tried. Null until they are read from the device. */
     internal val mocks: StateFlow<List<Mock>?> get() = saved
 
+    /** How often each one answered since the app started, by its id. */
+    internal val hits = MutableStateFlow(emptyMap<Long, Int>())
+
+    /** What the [NetworkTool] has recorded: to try a mock on, and to make one from. */
+    internal var recorded: StateFlow<List<NetworkCall>> = MutableStateFlow(emptyList())
+
     internal val isStarted: Boolean get() = storage.value != null
 
     override fun start(storage: ToolStorage) {
@@ -74,7 +78,9 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
     ): MockAnswer? {
         if (!isStarted) return null
         // The app's first calls can come before the mocks are read.
-        return saved.filterNotNull().first().firstOrNull { it.isOn && it.matches(method, url, body) }?.answer?.withHonestHeaders()
+        val mock = saved.filterNotNull().first().firstOrNull { it.isOn && it.matches(method, url, body) } ?: return null
+        hits.update { it + (mock.id to (it[mock.id] ?: 0) + 1) }
+        return mock.answer.withHonestHeaders()
     }
 
     /** Adds [mock], or replaces the one with its id. */
@@ -83,6 +89,15 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
     }
 
     internal fun delete(id: Long) = change { mocks -> mocks.filterNot { it.id == id } }
+
+    /** Puts a deleted one back in its place. */
+    internal fun restore(mock: Mock, index: Int) = change { mocks -> mocks.toMutableList().apply { add(minOf(index, size), mock) } }
+
+    /** Right under the original and switched off, or it would never answer. */
+    internal fun duplicate(mock: Mock) {
+        val copy = mock.copy(id = newId(), isOn = false)
+        change { mocks -> mocks.flatMap { if (it.id == mock.id) listOf(it, copy) else listOf(it) } }
+    }
 
     internal fun newId(): Long = (saved.value.orEmpty().maxOfOrNull { it.id } ?: 0) + 1
 
@@ -115,35 +130,7 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
     private var form by mutableStateOf<MockForm?>(null)
 
     @Composable
-    override fun Content() {
-        val mocks by saved.collectAsState()
-        val open = form
-        if (open != null) {
-            ToolBackHandler { form = null }
-            MockEditor(
-                open,
-                onSave = {
-                    save(it)
-                    form = null
-                },
-                onDelete = {
-                    delete(open.id)
-                    form = null
-                },
-            )
-        } else {
-            // Empty for the moment that reading takes.
-            mocks?.let { current ->
-                MockList(
-                    current,
-                    onNew = { form = MockForm(Mock(newId(), url = ""), isNew = true) },
-                    onOpen = { form = MockForm(it) },
-                    onSwitch = { save(it.copy(isOn = !it.isOn)) },
-                    onAllOff = ::allOff,
-                )
-            }
-        }
-    }
+    override fun Content(): Unit = MockingScreen(this, form, onForm = { form = it })
 
     private companion object {
         /** An older version may meet what a newer one saved. */
