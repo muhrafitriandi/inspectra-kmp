@@ -83,8 +83,13 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
     override fun clear(): Unit = change { mocks -> mocks.map { it.copy(isOn = false) } }
 
     private fun change(action: (List<Mock>) -> List<Mock>) {
-        // Not before they are read: that would replace the ones on the device.
-        saved.update { it?.let(action) ?: return }
+        if (!isStarted) return
+        if (saved.value == null) {
+            // Still being read on the worker, which does one thing at a time: this comes right after.
+            worker.launch { change(action) }
+            return
+        }
+        saved.update { action(it.orEmpty()) }
         updateNote()
         worker.launch { storage.value?.write(Format.encodeToString(saved.value.orEmpty())) }
     }

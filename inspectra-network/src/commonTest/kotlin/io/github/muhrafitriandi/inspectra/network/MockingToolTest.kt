@@ -2,6 +2,7 @@ package io.github.muhrafitriandi.inspectra.network
 
 import io.github.muhrafitriandi.inspectra.core.ToolStorage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -76,6 +77,19 @@ class MockingToolTest {
         val tool = tool()
         tool.save(Mock(1, url = "*", answer = MockAnswer(headers = listOf("content-length" to "99", "Content-Type" to "text/plain; charset=iso-8859-1"), body = "é")))
         assertEquals(listOf("Content-Type" to "text/plain"), tool.answer()?.headers)
+    }
+
+    @Test
+    fun a_change_before_the_mocks_are_read_waits_for_them() = runTest {
+        val storage = FakeStorage()
+        tool(storage).save(mock(1))
+        val slow = MockingTool(StandardTestDispatcher(testScheduler)).also { it.start(storage) }
+        slow.clear()
+        slow.save(mock(2))
+        testScheduler.advanceUntilIdle()
+        val expected = listOf(2L to true, 1L to false)
+        assertEquals(expected, slow.mocks.value?.map { it.id to it.isOn })
+        assertEquals(expected, tool(storage).mocks.value?.map { it.id to it.isOn }, "on the device too")
     }
 
     @Test
