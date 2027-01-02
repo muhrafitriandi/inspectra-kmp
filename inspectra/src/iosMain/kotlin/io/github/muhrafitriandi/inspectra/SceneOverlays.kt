@@ -23,7 +23,7 @@ import platform.darwin.dispatch_get_main_queue
 /** Gives every scene (an iPad app can have several) a button and a panel of its own, for as long as the scene lives. */
 internal class SceneOverlays {
     private val overlays = mutableMapOf<UIWindowScene, SceneOverlay>()
-    private val store = ButtonPositionStore()
+    private val store = ButtonStore()
     private var keyboardFrame: CValue<CGRect>? = null
 
     fun watch(session: Session) {

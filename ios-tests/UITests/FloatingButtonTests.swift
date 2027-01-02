@@ -3,7 +3,9 @@ import XCTest
 final class FloatingButtonTests: XCTestCase {
     private let app = XCUIApplication()
     private var bubble: XCUIElement { app.descendants(matching: .any)["Open Inspectra"] }
-    private var panel: XCUIElement { app.staticTexts["Test tool"] }
+    /// On every screen of the panel, and only once.
+    private var panel: XCUIElement { app.buttons["Close Inspectra"] }
+    private var tool: XCUIElement { app.descendants(matching: .any)["Test tool"].firstMatch }
 
     override func setUp() { continueAfterFailure = false }
     override func tearDown() { XCUIDevice.shared.orientation = .portrait }
@@ -31,7 +33,7 @@ final class FloatingButtonTests: XCTestCase {
         // A real touch at the button's place. tap() asks accessibility first: testAccessibility covers that.
         bubble.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(panel.waitForExistence(timeout: 20), "panel opens")
-        app.buttons["Close"].tap()
+        panel.tap()
         XCTAssertTrue(bubble.waitForExistence(timeout: 20), "button is back")
         XCTAssertFalse(panel.exists, "panel is gone")
     }
@@ -57,11 +59,11 @@ final class FloatingButtonTests: XCTestCase {
     func testButtonShowsThatAToolSimulates() {
         launch("swiftui")
         bubble.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(panel.waitForExistence(timeout: 20))
-        panel.tap()
+        XCTAssertTrue(tool.waitForExistence(timeout: 20))
+        tool.tap()
         app.buttons["Simulate"].tap()
-        app.buttons["Close"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["Open Inspectra, MOCK"].waitForExistence(timeout: 20))
+        panel.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Open Inspectra, MOCK, 2 problems"].waitForExistence(timeout: 20))
         shoot("ios-note")
     }
 
@@ -87,7 +89,7 @@ final class FloatingButtonTests: XCTestCase {
         let screen = app.frame
         shoot("ios-landscape")
         XCTAssertGreaterThan(screen.width, screen.height, "rotated")
-        XCTAssertEqual(bubble.frame.width, 56, accuracy: 1, "size kept: \(bubble.frame)")
+        XCTAssertEqual(bubble.frame.width, 64, accuracy: 1, "size kept: \(bubble.frame)")
         XCTAssertTrue(screen.contains(bubble.frame), "\(bubble.frame) in \(screen)")
         XCTAssertGreaterThan(bubble.frame.maxX, screen.width * 0.85, "at the edge: \(bubble.frame) in \(screen)")
         app.buttons["Tap screen"].tap()
@@ -126,7 +128,7 @@ final class FloatingButtonTests: XCTestCase {
         let dialog = app.staticTexts["Test dialog"]
         XCTAssertTrue(dialog.waitForExistence(timeout: 6))
         XCTAssertTrue(panel.waitForExistence(timeout: 20), "panel opens")
-        app.buttons["Close"].tap()
+        panel.tap()
         XCTAssertTrue(panel.waitForNonExistence(timeout: 10), "panel closes")
         XCTAssertTrue(dialog.waitForExistence(timeout: 5), "the alert is still there")
         app.buttons["Close dialog"].tap()
@@ -138,13 +140,29 @@ final class FloatingButtonTests: XCTestCase {
         bubble.tap()
         XCTAssertTrue(panel.waitForExistence(timeout: 20))
         shoot("ios-panel")
-        panel.tap()
+        XCTAssertFalse(app.staticTexts["Tool content"].exists, "the hub comes first")
+        tool.tap()
         XCTAssertTrue(app.staticTexts["Tool content"].waitForExistence(timeout: 10))
         app.buttons["Back"].tap()
-        XCTAssertTrue(panel.waitForExistence(timeout: 10))
-        app.buttons["Hide button until restart"].tap()
+        app.buttons["Settings"].tap()
+        let hide = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Hide until the app is opened again'")).firstMatch
+        XCTAssertTrue(hide.waitForExistence(timeout: 10))
+        shoot("ios-settings")
+        hide.tap()
         XCTAssertTrue(app.buttons["Tap screen"].waitForExistence(timeout: 10))
         XCTAssertTrue(bubble.waitForNonExistence(timeout: 5), "hidden")
+        launch("swiftui")
+    }
+
+    func testDragToTheBottomHides() {
+        launch("swiftui")
+        let target = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.92))
+        bubble.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.5)
+        XCTAssertTrue(bubble.waitForNonExistence(timeout: 5), "hidden")
+        XCTAssertFalse(app.staticTexts["Hide until the app is opened again"].exists, "the place to drop it is gone too")
+        app.buttons["Tap screen"].tap()
+        XCTAssertTrue(app.staticTexts["Taps: 1"].waitForExistence(timeout: 10), "nothing invisible blocks the app")
+        launch("swiftui")
     }
 
     func testClosedPanelsAreReleased() {
@@ -172,9 +190,9 @@ final class FloatingButtonTests: XCTestCase {
         print("RESULT buttons on screen: \(app.descendants(matching: .any).matching(identifier: "Open Inspectra").count)")
         bubble.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(panel.waitForExistence(timeout: 20))
-        XCTAssertEqual(app.staticTexts.matching(identifier: "Test tool").count, 1, "one panel")
+        XCTAssertEqual(app.buttons.matching(identifier: "Close Inspectra").count, 1, "one panel")
         shoot("ipad-panel")
-        app.buttons["Close"].firstMatch.tap()
+        panel.tap()
         app.buttons["Close other windows"].firstMatch.tap()
         sleep(3)
         app.activate()

@@ -31,6 +31,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.muhrafitriandi.inspectra.core.ui.ScreenBar
+import io.github.muhrafitriandi.inspectra.core.ui.TextAction
 
 @Composable
 internal fun MockList(
@@ -38,12 +40,14 @@ internal fun MockList(
     onNew: () -> Unit,
     onOpen: (Mock) -> Unit,
     onSwitch: (Mock) -> Unit,
-) {
+    onAllOff: () -> Unit,
+) = Column(Modifier.fillMaxSize()) {
+    ScreenBar("Mocking", isFirst = true) { if (mocks.any { it.isOn }) TextAction("All off", onAllOff) }
     LazyColumn(Modifier.fillMaxSize()) {
         item { Button(onNew, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { Text("New mock") } }
         item {
             val text = if (mocks.isEmpty()) {
-                "No mocks yet. Write one here, or open a call in Network and choose \"Mock this call\"."
+                "No mocks yet. Write one here, or open a call in Network and choose \"Mock\"."
             } else {
                 "The first one from the top that is on and fits answers the call."
             }
@@ -93,7 +97,8 @@ internal fun MockEditor(
     form: MockForm,
     onSave: (Mock) -> Unit,
     onDelete: () -> Unit,
-) {
+) = Column(Modifier.fillMaxSize()) {
+    ScreenBar(if (form.isNew) "New mock" else "Mock")
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),

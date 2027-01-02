@@ -1,5 +1,6 @@
 package io.github.muhrafitriandi.inspectra.network
 
+import io.github.muhrafitriandi.inspectra.core.Tone
 import io.github.muhrafitriandi.inspectra.core.ToolStorage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -84,7 +85,7 @@ class MockingToolTest {
         val storage = FakeStorage()
         tool(storage).save(mock(1))
         val slow = MockingTool(StandardTestDispatcher(testScheduler)).also { it.start(storage) }
-        slow.clear()
+        slow.allOff()
         slow.save(mock(2))
         testScheduler.advanceUntilIdle()
         val expected = listOf(2L to true, 1L to false)
@@ -110,7 +111,23 @@ class MockingToolTest {
         assertEquals("MOCK", tool.buttonNote.value)
         assertEquals("MOCK", tool(storage).buttonNote.value, "after a restart too")
         tool.clear()
+        assertEquals("MOCK", tool.buttonNote.value, "clearing is for what was recorded")
+        tool.allOff()
         assertNull(tool.buttonNote.value)
-        assertEquals(listOf(false), tool.mocks.value?.map { it.isOn }, "clearing keeps the mocks")
+        assertEquals(listOf(false), tool.mocks.value?.map { it.isOn })
+    }
+
+    @Test
+    fun the_hub_says_how_many_mocks_are_on() {
+        val tool = tool()
+        fun status() = tool.status.value?.run { text to tone }
+        assertEquals("No mocks yet" to Tone.Neutral, status())
+        tool.save(mock(1))
+        tool.save(mock(2))
+        assertEquals("2 mocks on" to Tone.Active, status())
+        tool.save(mock(1).copy(isOn = false))
+        assertEquals("1 mock on" to Tone.Active, status())
+        tool.allOff()
+        assertEquals("2 mocks, all off" to Tone.Neutral, status())
     }
 }

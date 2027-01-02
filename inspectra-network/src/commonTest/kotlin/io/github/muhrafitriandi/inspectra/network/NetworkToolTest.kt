@@ -1,6 +1,8 @@
 package io.github.muhrafitriandi.inspectra.network
 
 import io.github.muhrafitriandi.inspectra.core.Redaction
+import io.github.muhrafitriandi.inspectra.core.Tone
+import io.github.muhrafitriandi.inspectra.core.ToolStatus
 import io.kotest.property.Arb
 import io.kotest.property.arbitrary.int
 import io.kotest.property.arbitrary.list
@@ -242,5 +244,20 @@ class NetworkToolTest {
     @Test
     fun a_call_without_a_response_has_no_response_body() {
         assertNull(tool().also { it.start().failed(IllegalStateException()) }.calls.value.single().responseBody)
+    }
+
+    @Test
+    fun a_pause_skips_new_calls_but_finishes_the_ones_under_way() {
+        val tool = tool()
+        val first = tool.record("GET", "https://a.b/first", emptyList(), ByteArray(0))
+        tool.isPaused = true
+        tool.record("GET", "https://a.b/skipped", emptyList(), ByteArray(0)).finished()
+        first.responded(200, emptyList())
+        first.finished()
+        assertEquals(ToolStatus("Paused. 1 call", Tone.Warning), tool.status.value)
+        tool.isPaused = false
+        tool.record("GET", "https://a.b/second", emptyList(), ByteArray(0)).failed(IllegalStateException("x"))
+        assertEquals(listOf("https://a.b/second" to Outcome.Failed("IllegalStateException: x"), "https://a.b/first" to Outcome.Done), tool.calls.value.map { it.url to it.outcome })
+        assertEquals(ToolStatus("2 calls, 1 with problems", Tone.Bad, problems = 1), tool.status.value)
     }
 }

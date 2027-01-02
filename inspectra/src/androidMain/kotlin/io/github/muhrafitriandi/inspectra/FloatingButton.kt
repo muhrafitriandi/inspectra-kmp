@@ -2,54 +2,75 @@ package io.github.muhrafitriandi.inspectra
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
-import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.widget.TextViewCompat
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-/** A plain view: a ComposeView needs owners that an activity without androidx doesn't have. */
-@SuppressLint("ViewConstructor", "AppCompatCustomView")
+/**
+ * A plain view: a ComposeView needs owners that an activity without androidx doesn't have. It draws everything itself, because the
+ * badge and the note reach over the edge of the dark square.
+ */
+@SuppressLint("ViewConstructor")
 internal class FloatingButton(
     activity: Activity,
     private val session: Session,
-    private val store: ButtonPositionStore,
-) : TextView(activity) {
-    private val sizePx = dp(56f)
+    private val store: ButtonStore,
+) : View(activity) {
+    private val sizePx = dp(ButtonLook.SIZE).toInt()
     private val slop = ViewConfiguration.get(activity).scaledTouchSlop
-    private val relayout = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> place() }
+    private val relayout = OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> place() }
     private var downX = 0f
     private var downY = 0f
     private var startX = 0f
     private var startY = 0f
     private var dragging = false
+    private var target: HideTarget? = null
 
-    private var notes: Job? = null
+    private var watching: Job? = null
+    private var state = ButtonState()
+
+    private val edge = dp(ButtonLook.EDGE)
+    private val square = RectF(edge, edge, sizePx - edge, sizePx - edge)
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        strokeWidth = dp(2f)
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val letters = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = dp(12f)
+        typeface = Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+    }
 
     init {
         tag = TAG
-        show(note = null)
-        gravity = Gravity.CENTER
-        maxLines = 2
-        setPadding(dp(6f), 0, dp(6f), 0)
-        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 8, 14, 1, TypedValue.COMPLEX_UNIT_DIP)
-        setTextColor(OnInspectraColor.toArgb())
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(InspectraColor.toArgb())
+        contentDescription = state.description
+        elevation = dp(6f)
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(Rect().also(square::round), dp(ButtonLook.CORNER))
         }
-        elevation = dp(12f).toFloat()
         layoutParams = FrameLayout.LayoutParams(sizePx, sizePx)
         setOnClickListener { Inspectra.open() }
         // The keyboard changes the insets, not the layout, in an edge-to-edge activity.
@@ -59,22 +80,54 @@ internal class FloatingButton(
         }
     }
 
+    override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         (parent as View).addOnLayoutChangeListener(relayout)
         post(::place)
-        notes = MainScope().launch { session.buttonNote.collect(::show) }
+        watching = MainScope().launch {
+            session.buttonState.collect {
+                state = it
+                contentDescription = it.description
+                invalidate()
+            }
+        }
     }
 
     override fun onDetachedFromWindow() {
-        notes?.cancel()
+        watching?.cancel()
+        showTarget(false)
         (parent as? View)?.removeOnLayoutChangeListener(relayout)
         super.onDetachedFromWindow()
     }
 
-    private fun show(note: String?) {
-        text = buttonText(note)
-        contentDescription = buttonDescription(note)
+    override fun onDraw(canvas: Canvas) {
+        fill.color = ButtonLook.INK
+        canvas.drawRoundRect(square, dp(ButtonLook.CORNER), dp(ButtonLook.CORNER), fill)
+        ButtonLook.Lines.forEach { (y, length) ->
+            val start = sizePx / 2f - dp(ButtonLook.LINE / 2)
+            canvas.drawLine(start, sizePx / 2f + dp(y), start + dp(length), sizePx / 2f + dp(y), line)
+        }
+        state.badge?.let { drawLabel(canvas, it, right = sizePx.toFloat(), top = 0f, ButtonLook.PROBLEMS, corner = dp(ButtonLook.LABEL / 2)) }
+        state.note?.let { drawLabel(canvas, it, right = null, top = sizePx - dp(ButtonLook.LABEL), ButtonLook.NOTE, corner = dp(5f)) }
+    }
+
+    /** @param right null for the middle. */
+    private fun drawLabel(
+        canvas: Canvas,
+        text: String,
+        right: Float?,
+        top: Float,
+        color: Int,
+        corner: Float,
+    ) {
+        val height = dp(ButtonLook.LABEL)
+        val width = maxOf(height, letters.measureText(text) + dp(10f))
+        val left = (right ?: ((sizePx + width) / 2)) - width
+        fill.color = color
+        canvas.drawRoundRect(left, top, left + width, top + height, corner, corner, fill)
+        canvas.drawText(text, left + width / 2, top + height / 2 - (letters.ascent() + letters.descent()) / 2, letters)
     }
 
     fun place() {
@@ -110,16 +163,24 @@ internal class FloatingButton(
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.rawX - downX
                 val dy = event.rawY - downY
-                if (abs(dx) > slop || abs(dy) > slop) dragging = true
+                if (!dragging && (abs(dx) > slop || abs(dy) > slop)) {
+                    dragging = true
+                    showTarget(true)
+                }
                 if (dragging) {
                     x = startX + dx
                     y = startY + dy
+                    target?.isHit = area().hides(x, y, sizePx.toFloat())
                 }
             }
 
             MotionEvent.ACTION_UP -> if (dragging) {
-                store.position = ButtonPosition.nearest(x, y, sizePx.toFloat(), area())
+                val area = area()
+                val hides = area.hides(x, y, sizePx.toFloat())
+                // Hidden or not, it comes back where it was before: the middle is no place for it.
+                if (!hides) store.position = ButtonPosition.nearest(x, y, sizePx.toFloat(), area)
                 endTouch()
+                if (hides) session.button.choose(ButtonChoice.HiddenUntilReopened)
             } else {
                 endTouch()
                 performClick()
@@ -132,12 +193,51 @@ internal class FloatingButton(
 
     private fun endTouch() {
         dragging = false
+        showTarget(false)
         place()
     }
 
-    private fun dp(value: Float): Int = (value * resources.displayMetrics.density).toInt()
+    private fun showTarget(isShown: Boolean) {
+        val window = parent as? ViewGroup ?: return
+        target?.let(window::removeView)
+        target = if (isShown) HideTarget(context as Activity, bottom = window.height - area().bottom.toInt()).also(window::addView) else null
+    }
+
+    private fun dp(value: Float): Float = value * resources.displayMetrics.density
 
     companion object {
         const val TAG = "io.github.muhrafitriandi.inspectra.button"
+    }
+}
+
+/** Says what dropping the button here does. */
+@SuppressLint("ViewConstructor", "AppCompatCustomView", "SetTextI18n")
+private class HideTarget(
+    activity: Activity,
+    bottom: Int,
+) : TextView(activity) {
+    private val ground = GradientDrawable()
+
+    var isHit: Boolean = false
+        set(value) {
+            field = value
+            ground.setColor(if (value) ButtonLook.PROBLEMS else 0xDD15181C.toInt())
+        }
+
+    init {
+        val density = resources.displayMetrics.density
+        text = HIDE_TARGET
+        isHit = false
+        ground.cornerRadius = 24 * density
+        ground.setStroke((2 * density).toInt(), Color.WHITE)
+        background = ground
+        setTextColor(Color.WHITE)
+        textSize = 14f
+        setPadding((18 * density).toInt(), (12 * density).toInt(), (18 * density).toInt(), (12 * density).toInt())
+        // Below the button, which the finger holds over it.
+        elevation = 5 * density
+        layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = bottom + (24 * density).toInt()
+        }
     }
 }

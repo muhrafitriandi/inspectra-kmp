@@ -1,29 +1,36 @@
 package io.github.muhrafitriandi.inspectra.network
 
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runComposeUiTest
-import io.github.muhrafitriandi.inspectra.core.LocalToolBack
-import io.github.muhrafitriandi.inspectra.core.ToolBack
+import io.github.muhrafitriandi.inspectra.core.ToolHost
+import io.github.muhrafitriandi.inspectra.core.ui.ToolFrame
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class NetworkUiTest {
     private val network = NetworkTool()
-    private val back = ToolBack()
+    private val host = ToolHost(close = {}, leave = {})
     private val json = listOf("Content-Type" to "application/json")
 
     private fun call(
@@ -40,10 +47,18 @@ class NetworkUiTest {
     private fun ComposeUiTest.show(calls: Int) {
         // The log is written on a thread of its own, which takes its time on an emulator.
         waitUntil(timeoutMillis = 10_000) { network.calls.value.run { size == calls && none { it.outcome == Outcome.InProgress } } }
-        setContent { CompositionLocalProvider(LocalToolBack provides back) { network.Content() } }
+        setContent { ToolFrame(host) { network.Content() } }
     }
 
     private fun ComposeUiTest.waitFor(text: String) = waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun ComposeUiTest.scrollTo(text: String) = onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text, substring = true))
+
+    private fun ComposeUiTest.back() {
+        assertTrue(host.canGoBack)
+        host.back()
+        waitForIdle()
+    }
 
     @Test
     fun says_what_to_do_when_there_is_nothing() = runComposeUiTest {
@@ -58,30 +73,77 @@ class NetworkUiTest {
         show(2)
         val search = onNode(hasSetTextAction())
         search.performTextInput("users")
+        waitFor("1 of 2 calls")
         onNodeWithText("/orders").assertDoesNotExist()
         search.performTextReplacement("nothing like it")
-        onNodeWithText("No call matches", substring = true).assertIsDisplayed()
-        search.performTextReplacement("")
+        waitFor("No call matches")
+        onNodeWithText("Clear search and filters").performClick()
 
         onNodeWithText("/users?token=•••").performClick()
-        waitFor("\"name\": \"Ana\"")
-        onNodeWithText("\"pin\": \"•••\"", substring = true).assertExists()
-
-        assertTrue(back.handle())
-        waitForIdle()
+        waitFor("Response body")
+        scrollTo("\"Ana\"")
+        scrollTo("\"•••\"")
+        back()
         onNodeWithText("/orders").performClick()
-        onNodeWithText("Request").performClick()
-        waitFor("\"item\": 7")
-        assertTrue(back.handle())
-        waitForIdle()
-        assertFalse(back.handle(), "back on the list leaves the tool")
+        waitFor("Request body")
+        scrollTo("item")
+        back()
+        assertFalse(host.canGoBack, "back on the list leaves the tool")
+    }
+
+    @Test
+    fun a_search_says_where_in_a_call_it_found_the_text() = runComposeUiTest {
+        call("https://a.b/users", answer = """{"name":"Ana"}""")
+        show(1)
+        onNode(hasSetTextAction()).performTextInput("ana")
+        waitFor("In the received body: ")
+    }
+
+    @Test
+    fun filters_by_status_and_takes_the_filter_off_again() = runComposeUiTest {
+        call("https://a.b/users")
+        call("https://a.b/orders", status = 503)
+        show(2)
+        onNodeWithText("Status").performClick()
+        onNode(isToggleable() and hasText("5xx")).performClick()
+        waitFor("1 of 2 calls")
+        // Not a tap: the first one would only close the menu.
+        onNodeWithContentDescription("Clear the status filter").performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("/users")
+        onNodeWithText("2 calls").assertExists()
+    }
+
+    @Test
+    fun finds_a_text_inside_a_call() = runComposeUiTest {
+        // Not only a number: the time of the call could have it too.
+        val items = List(300) { """{"id":"n$it"}""" }
+        call("https://a.b/many", answer = items.joinToString(",", "[", "]"))
+        show(1)
+        onNodeWithText("/many").performClick()
+        onNodeWithContentDescription("Find in this call").performClick()
+        onNode(hasSetTextAction()).performTextInput("id  n299")
+        waitFor("None")
+        onNode(hasSetTextAction()).performTextReplacement("n299")
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("n299", substring = true) and !hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+        back()
+        onNode(hasSetTextAction()).assertDoesNotExist()
+    }
+
+    @Test
+    fun shows_all_of_it_as_json() = runComposeUiTest {
+        call("https://a.b/users?page=2", answer = """{"name":"Ana"}""")
+        show(1)
+        onNodeWithText("/users?page=2").performClick()
+        onNode(isToggleable() and hasText("JSON")).performClick()
+        waitFor("\"page\": \"2\"")
+        scrollTo("\"name\": \"Ana\"")
     }
 
     @Test
     fun shows_why_a_call_failed() = runComposeUiTest {
         network.record("GET", "https://a.b/slow", emptyList(), ByteArray(0)).failed(IllegalStateException("too slow"))
         show(1)
-        onNodeWithText("Failed", substring = true).assertIsDisplayed()
+        onNodeWithText("Failed").assertIsDisplayed()
         onNodeWithText("/slow").performClick()
         onNodeWithText("IllegalStateException: too slow").assertIsDisplayed()
     }
@@ -93,11 +155,17 @@ class NetworkUiTest {
         repeat(150) { call("https://a.b/call/$it") }
         show(151)
         onNodeWithText("/call/149").assertIsDisplayed()
-        onNode(hasScrollToNodeAction()).performScrollToNode(hasText("/large"))
+        scrollTo("/large")
         onNodeWithText("/large").performClick()
-        waitFor("\"id\": 0")
-        onNode(hasScrollToNodeAction()).performScrollToNode(hasText("\"id\": 2000", substring = true))
+        waitFor("Response body")
+        // Not with scrollTo: that looks at every page on the way, which takes a slow emulator a minute.
+        onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(6_000)
+        waitUntil(timeoutMillis = 10_000) { farthestItem() > 1_000 }
     }
+
+    private fun ComposeUiTest.farthestItem() = onAllNodes(hasText("id  ", substring = true)).fetchSemanticsNodes().maxOfOrNull { node ->
+        node.config[SemanticsProperties.Text].joinToString("").substringAfter("id  ").toInt()
+    } ?: 0
 
     @Test
     fun a_call_that_is_cleared_while_open_closes() = runComposeUiTest {
@@ -105,9 +173,22 @@ class NetworkUiTest {
         show(1)
         onNodeWithText("/gone").performClick()
         onNodeWithText("Copy as cURL").performClick()
-        waitFor("Copied")
+        waitFor("cURL copied")
         network.clear()
         waitFor("No calls yet")
-        assertEquals(false, back.handle())
+        assertFalse(host.canGoBack)
+    }
+
+    @Test
+    fun the_menu_pauses_and_clears() = runComposeUiTest {
+        call("https://a.b/one")
+        show(1)
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Pause recording").performClick()
+        onNodeWithText("Paused").assertIsDisplayed()
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Record again").assertIsDisplayed()
+        onNodeWithText("Clear the calls").performClick()
+        waitFor("No calls yet")
     }
 }

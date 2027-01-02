@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.pm.ShortcutManager
 import android.view.MotionEvent
 import android.view.WindowInsets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
@@ -15,6 +17,7 @@ import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import io.github.muhrafitriandi.inspectra.core.ToolStatus
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -50,7 +53,7 @@ class FloatingButtonTest {
     private fun openAndClosePanel() {
         find(button).click()
         find(panel)
-        find(By.text("Close")).click()
+        find(By.desc("Close Inspectra")).click()
         find(button)
     }
 
@@ -118,12 +121,43 @@ class FloatingButtonTest {
         find(button)
         try {
             TestTool.buttonNote.value = "MOCK"
-            find(By.desc("Open Inspectra, MOCK"))
+            TestTool.status.value = ToolStatus("3 calls", problems = 2)
+            find(By.desc("Open Inspectra, MOCK, 2 problems"))
             screenshot("note")
         } finally {
             TestTool.buttonNote.value = null
+            TestTool.status.value = null
         }
         find(button)
+    }
+
+    /** Android keeps the process after the last screen is gone, which the button once didn't notice. */
+    @Test
+    fun hidden_by_dragging_it_comes_back_when_the_app_is_opened_again() {
+        on<ComposeActivity> { scenario ->
+            val at = find(button).visibleCenter
+            var bottom = 0
+            scenario.onActivity { bottom = ViewCompat.getRootWindowInsets(it.window.decorView)!!.getInsets(WindowInsetsCompat.Type.systemBars()).bottom }
+            device.drag(at.x, at.y, device.displayWidth / 2, (device.displayHeight - bottom) * 95 / 100, 40)
+            assertTrue("hidden", device.wait(Until.gone(button), 5_000))
+            assertNull("the place to drop it is gone too", device.findObject(By.text(HIDE_TARGET)))
+            // Turning the phone creates the screen again, but doesn't open the app again.
+            scenario.recreate()
+            find(By.text("Tap screen"))
+            assertNull("still hidden", device.wait(Until.findObject(button), 1_500))
+        }
+        on<ComposeActivity> { find(button) }
+    }
+
+    @Test
+    fun the_settings_hide_it_for_ten_seconds() = on<ComposeActivity> {
+        find(button).click()
+        find(By.desc("Settings")).click()
+        screenshot("settings")
+        find(By.text("Hide for 10 seconds")).click()
+        find(By.text("Tap screen"))
+        assertNull("hidden", device.wait(Until.findObject(button), 2_000))
+        assertTrue("back", device.wait(Until.hasObject(button), 15_000))
     }
 
     @Test
@@ -177,8 +211,12 @@ class FloatingButtonTest {
         find(By.text("Tool content"))
         device.setOrientationLeft()
         find(By.text("Tool content"))
+        screenshot("wide")
+        // A wide panel has nothing to go back to: the hub is beside the tool.
+        device.setOrientationNatural()
+        find(By.text("Tool content"))
         device.pressBack()
-        find(By.text("Only looks"))
+        find(By.text("Look"))
         device.pressBack()
         find(By.text("Tap screen"))
         find(button)
@@ -203,7 +241,7 @@ class FloatingButtonTest {
         screenshot("shortcut")
         find(By.text("Inspectra")).click()
         find(panel)
-        find(By.text("Close")).click()
+        find(By.desc("Close Inspectra")).click()
         find(By.text("Test dialog"))
     }
 

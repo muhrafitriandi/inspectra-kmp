@@ -26,14 +26,20 @@ import platform.UIKit.UIWindowScene
 internal class SceneOverlay(
     private val scene: UIWindowScene,
     private val session: Session,
-    private val store: ButtonPositionStore,
+    private val store: ButtonStore,
 ) {
     private val controller = ButtonController(onTap = ::open, onDrag = ::drag, onResize = ::place)
     private val button = ButtonWindow(scene).apply {
-        windowLevel = UIWindowLevelAlert + 1
+        windowLevel = UIWindowLevelAlert + 2
         rootViewController = controller
     }
-    private val notes = MainScope().apply { launch { session.buttonNote.collect(controller::show) } }
+    private val watching = MainScope().apply {
+        launch { session.buttonState.collect(controller::show) }
+        launch { session.button.choice.collect { place() } }
+    }
+
+    /** While someone drags. */
+    private var target: HideTargetWindow? = null
     private var panel: UIWindow? = null
 
     /** The app's window, which had the keyboard focus before the panel opened. */
@@ -50,7 +56,7 @@ internal class SceneOverlay(
     fun place() {
         val area = area()
         button.setFrame(CGRectMake(store.position.x(area, SIZE).toDouble(), store.position.y(area, SIZE).toDouble(), BUTTON_SIZE, BUTTON_SIZE))
-        button.setHidden(panel != null || !session.showButton)
+        button.setHidden(panel != null || session.button.choice.value != ButtonChoice.Shown)
     }
 
     fun open() {
@@ -77,7 +83,8 @@ internal class SceneOverlay(
 
     /** The scene is gone. */
     fun remove() {
-        notes.cancel()
+        watching.cancel()
+        showTarget(false)
         release(panel)
         panel = null
         appWindow = null
@@ -93,19 +100,42 @@ internal class SceneOverlay(
     private fun drag(pan: UIPanGestureRecognizer) {
         // In the scene's coordinates: the button's own window moves with the finger.
         val finger = pan.locationInView(button)
-        if (pan.state == UIGestureRecognizerStateBegan) grabbedAt = finger.useContents { x to y }
+        if (pan.state == UIGestureRecognizerStateBegan) {
+            grabbedAt = finger.useContents { x to y }
+            showTarget(true)
+        }
         val (x, y) = button.convertPoint(finger, toCoordinateSpace = scene.coordinateSpace).useContents { x - grabbedAt.first to y - grabbedAt.second }
         button.setFrame(CGRectMake(x, y, BUTTON_SIZE, BUTTON_SIZE))
-        if (pan.state == UIGestureRecognizerStateEnded || pan.state == UIGestureRecognizerStateCancelled) {
-            store.position = ButtonPosition.nearest(x.toFloat(), y.toFloat(), SIZE, area())
-            place()
+        val area = area()
+        val hides = area.hides(x.toFloat(), y.toFloat(), SIZE)
+        target?.isHit = hides
+        if (pan.state != UIGestureRecognizerStateEnded && pan.state != UIGestureRecognizerStateCancelled) return
+        showTarget(false)
+        if (hides && pan.state == UIGestureRecognizerStateEnded) {
+            session.button.choose(ButtonChoice.HiddenUntilReopened)
+        } else {
+            store.position = ButtonPosition.nearest(x.toFloat(), y.toFloat(), SIZE, area)
+        }
+        place()
+    }
+
+    private fun showTarget(isShown: Boolean) {
+        release(target)
+        target = if (!isShown) {
+            null
+        } else {
+            HideTargetWindow(scene).apply {
+                windowLevel = UIWindowLevelAlert + 1
+                place(area())
+                setHidden(false)
+            }
         }
     }
 
     private fun area(): ButtonArea {
         val (width, height) = scene.coordinateSpace.bounds.useContents { size.width to size.height }
         // The button's own window is too small to touch the edges, so it has no safe area.
-        val window = scene.windows.filterIsInstance<UIWindow>().firstOrNull { it != button && it != panel }
+        val window = scene.windows.filterIsInstance<UIWindow>().firstOrNull { it != button && it != panel && it != target }
         val bottom = minOf(height, keyboardTop() ?: height)
         if (window == null) return ButtonArea(0f, 0f, width.toFloat(), bottom.toFloat())
         return window.safeAreaInsets.useContents {

@@ -5,17 +5,25 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.muhrafitriandi.inspectra.core.InspectraTool
 import io.github.muhrafitriandi.inspectra.core.InternalInspectraApi
+import io.github.muhrafitriandi.inspectra.core.LocalToolHost
 import io.github.muhrafitriandi.inspectra.core.Redaction
+import io.github.muhrafitriandi.inspectra.core.Tone
 import io.github.muhrafitriandi.inspectra.core.ToolRisk
+import io.github.muhrafitriandi.inspectra.core.ToolStatus
+import io.github.muhrafitriandi.inspectra.core.ui.ToolIcons
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 
@@ -40,11 +48,20 @@ public class NetworkTool internal constructor(
     override val title: String get() = "Network"
     override val risk: ToolRisk get() = ToolRisk.Observe
 
+    override val icon: ImageVector get() = ToolIcons.Network
+
     private val log = MutableStateFlow(emptyList<NetworkCall>())
     private var lastId = 0L
 
     // A mistake in here must never reach the app, so it costs the record of a call at most.
     private val worker = CoroutineScope(SupervisorJob() + dispatcher + CoroutineExceptionHandler { _, _ -> })
+
+    private val paused = MutableStateFlow(false)
+
+    /** Calls that start meanwhile aren't recorded. Until the app starts again. */
+    internal var isPaused: Boolean by paused::value
+
+    override val status: StateFlow<ToolStatus?> = combine(log, paused, ::statusOf).stateIn(worker, SharingStarted.Eagerly, statusOf(emptyList(), isPaused = false))
 
     /** In bytes. A larger body is not kept, so an adapter needn't read it. */
     public val bodyLimit: Int get() = limits.body
@@ -76,6 +93,7 @@ public class NetworkTool internal constructor(
         redaction: Redaction = Redaction.Default,
     ): CallRecording {
         val masking = Masking(redaction)
+        if (isPaused) return CallRecording(limits.body, masking) {}
         val startedAt = Clock.System.now()
         val kept = body?.takeIf { it.size <= limits.body }?.copyOf() ?: body?.let { ByteArray(0) }
         // Here and not on the worker: no one gets to hold the real ones.
@@ -112,8 +130,33 @@ public class NetworkTool internal constructor(
     @Composable
     override fun Content() {
         val current by log.collectAsState()
+        val isPausedNow by paused.collectAsState()
+        val host = LocalToolHost.current
+        val recording = RecordingActions(
+            isPausedNow,
+            onPause = {
+                isPaused = !isPaused
+                host.message(if (isPaused) "Recording is paused" else "Recording again")
+            },
+            onClear = ::clear,
+        )
         // Only when a mock would do something.
-        NetworkScreen(current, mocking?.takeIf { it.isStarted }, mockForm, onForm = { mockForm = it })
+        NetworkScreen(current, recording, mocking?.takeIf { it.isStarted }, mockForm, onForm = { mockForm = it })
+    }
+
+    private fun statusOf(calls: List<NetworkCall>, isPaused: Boolean): ToolStatus {
+        val problems = calls.count { it.isProblem }
+        val counts = when {
+            calls.isEmpty() -> "No calls yet"
+            problems == 0 -> counted(calls.size, "call")
+            else -> "${counted(calls.size, "call")}, $problems with problems"
+        }
+        val tone = when {
+            isPaused -> Tone.Warning
+            problems > 0 -> Tone.Bad
+            else -> Tone.Neutral
+        }
+        return ToolStatus(if (isPaused) "Paused. $counts" else counts, tone, problems)
     }
 
     /** @property total of all bodies together, in characters. The oldest calls go first. */

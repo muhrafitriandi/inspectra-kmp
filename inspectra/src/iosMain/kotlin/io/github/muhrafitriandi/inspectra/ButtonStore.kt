@@ -3,7 +3,7 @@ package io.github.muhrafitriandi.inspectra
 import platform.Foundation.NSUserDefaults
 
 /** Keeps the button's position between runs. */
-internal class ButtonPositionStore {
+internal class ButtonStore {
     private val defaults = NSUserDefaults.standardUserDefaults
 
     var position: ButtonPosition = ButtonPosition.restore(

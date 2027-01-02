@@ -4,7 +4,7 @@ Status: accepted, to be confirmed on a real device ([checklist](../IPHONE-CHECK.
 
 ## Decision
 
-Each `UIWindowScene` gets a 56 pt `UIWindow` above the alert level. The panel is a second, full-size window that exists only while it is open. Touches outside the button never reach Inspectra, so there is no pass-through hit testing.
+Each `UIWindowScene` gets a button-sized (now 64 pt) `UIWindow` above the alert level. The panel is a second, full-size window that exists only while it is open. Touches outside the button never reach Inspectra, so there is no pass-through hit testing.
 
 ## Evidence
 
@@ -16,7 +16,7 @@ Each `UIWindowScene` gets a 56 pt `UIWindow` above the alert level. The panel is
 
 ## Lessons for Phase 1
 
-- **Draw the circle as an image.** With a corner radius on the button, or on a view behind it, `isHittable` was false. Square, image and filled backgrounds worked (9 variants compared). The cause is unknown, so keep the test.
+- **Draw the button as an image.** With a corner radius on the button, or on a view behind it, `isHittable` was false. Square, image and filled backgrounds worked (9 variants compared). The cause is unknown, so keep the test.
 - **Use a real `UIButton`.** A label with a button's traits failed the same check.
 - **The button's window must refuse to become the key window.** The panel does become key, and hands that back to the host on close.
 - **Follow the keyboard.** It covers the button otherwise.

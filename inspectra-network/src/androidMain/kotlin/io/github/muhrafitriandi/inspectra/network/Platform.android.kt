@@ -10,4 +10,5 @@ import kotlin.time.Instant
 
 internal actual fun textClip(text: String): ClipEntry = ClipData.newPlainText("Inspectra", text).toClipEntry()
 
-internal actual fun clockTime(instant: Instant): String = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date(instant.toEpochMilliseconds()))
+// English, as the rest of Inspectra, and always with a 24-hour clock.
+internal actual fun localTime(instant: Instant, pattern: String): String = SimpleDateFormat(pattern, Locale.ENGLISH).format(Date(instant.toEpochMilliseconds()))

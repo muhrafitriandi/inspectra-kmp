@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.Application
 import android.os.Bundle
 import android.view.ViewGroup
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
 
 /**
@@ -11,12 +13,27 @@ import java.lang.ref.WeakReference
  * Inspectra has started.
  */
 internal class ButtonAttacher(val application: Application) : Application.ActivityLifecycleCallbacks {
-    private val store = ButtonPositionStore(application)
+    val store = ButtonStore(application)
     private var resumed: WeakReference<Activity>? = null
 
-    /** For a start that comes after the first screen, such as when the app creates its HTTP client late. */
-    fun attach() {
-        resumed?.get()?.let(::attachTo)
+    /** Android destroys some of them only seconds after they were closed. */
+    private val screens = mutableListOf<Activity>()
+
+    /** From now on. It can come after the first screen, such as when the app creates its HTTP client late. */
+    fun watch(session: Session) {
+        // For the rest of the app's life, as Inspectra itself.
+        MainScope().launch { session.button.choice.collect { resumed?.get()?.let(::attachTo) } }
+    }
+
+    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+        if (activity is PanelActivity) return
+        // Android often keeps the process after the app was swiped away. A rotation creates a screen too, but hands it its state.
+        if (savedInstanceState == null && screens.all { it.isFinishing }) Inspectra.session?.button?.appOpened()
+        screens += activity
+    }
+
+    override fun onActivityDestroyed(activity: Activity) {
+        screens -= activity
     }
 
     override fun onActivityResumed(activity: Activity) {
@@ -34,7 +51,7 @@ internal class ButtonAttacher(val application: Application) : Application.Activi
         val window = activity.window.decorView as ViewGroup
         val button = window.findViewWithTag<FloatingButton>(FloatingButton.TAG)
         when {
-            !session.showButton -> button?.let(window::removeView)
+            session.button.choice.value != ButtonChoice.Shown -> button?.let(window::removeView)
 
             button == null -> window.addView(FloatingButton(activity, session, store))
 
@@ -43,13 +60,9 @@ internal class ButtonAttacher(val application: Application) : Application.Activi
         }
     }
 
-    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
-
     override fun onActivityStarted(activity: Activity) = Unit
 
     override fun onActivityStopped(activity: Activity) = Unit
 
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
-
-    override fun onActivityDestroyed(activity: Activity) = Unit
 }

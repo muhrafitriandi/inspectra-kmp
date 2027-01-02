@@ -4,7 +4,7 @@ Debug builds get the real library and release builds an empty one. You add the d
 
 Needs Kotlin 2.4 or newer, and Ktor 3.3.3 or OkHttp 4.12 or newer. The iOS targets are `iosArm64` and `iosSimulatorArm64`.
 
-It comes from Maven Central, so a project with `mavenCentral()` needs no other repository. **The first version, `0.1.0-alpha01`, isn't published yet.** To try it now, or a change of your own, run `./gradlew publishToMavenLocal` in this repository and add `mavenLocal()` to your project's repositories.
+It comes from Maven Central, so a project with `mavenCentral()` needs no other repository. To try a change of your own, run `./gradlew publishToMavenLocal` in this repository and add `mavenLocal()` to your project's repositories.
 
 ## Version catalog
 
@@ -85,11 +85,18 @@ It shows a call as the app sees it: redirects and an `Authenticator`'s second tr
 - Calls of another client. Each one needs its own `inspect()`, also a copy made with `client.config { }`.
 - The content of streamed uploads, server-sent events and WebSockets.
 
+## Use it
+
+- **The button** opens the hub, which says what each tool has: "15 calls, 4 with problems". The button itself counts the problems too, and says `MOCK` while a mock is on.
+- **Hide the button** by dragging it to the bottom middle, or in the settings. It comes back after 10 seconds, or when the app is opened again. On Android it can also stay off until you turn it on: hold the app's icon and choose "Inspectra".
+- **Find a call** by its URL, status, headers, bodies or error. `4xx` finds all client errors.
+- **Copy** a value by tapping it, and a whole part with the icon in its title.
+
 ## Answer calls without the server
 
-Open a call and choose "Mock this call", or write a mock in the Mocking tool. In its URL, `*` stands for any text, and a query counts only if you write one. The first mock from the top that is on and fits answers, with a response, "no connection" or a timeout, after a delay if you like.
+Open a call and choose "Mock", or write a mock in the Mocking tool. In its URL, `*` stands for any text, and a query counts only if you write one. The first mock from the top that is on and fits answers, with a response, "no connection" or a timeout, after a delay if you like.
 
-Mocks stay on after a restart. The button then says `MOCK`, and "Clear all" switches them all off. They are saved on the device as you typed them, so keep real secrets out of them.
+Mocks stay on after a restart. The button then says `MOCK`, and "All off" in the Mocking tool switches them off. They are saved on the device as you typed them, so keep real secrets out of them.
 
 ## Check the store build
 
