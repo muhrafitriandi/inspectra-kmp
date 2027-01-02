@@ -31,6 +31,7 @@ Both have defaults, so other tools need neither.
 - "Clear all" switches mocks off and keeps them.
 - Server-sent events (Ktor) and WebSockets are never mocked.
 - Headers that describe the original body are left out. A mock made from a call also loses its cache headers, or the app's HTTP cache could go on answering with it.
+- A mocked response needs the dispatcher of Ktor's engine: on iOS, and everywhere from Ktor 4, Ktor reads streams there and crashes without one.
 - Ktor's `HttpResponseReceived` events aren't raised for a mock.
 
 ## Left out on purpose

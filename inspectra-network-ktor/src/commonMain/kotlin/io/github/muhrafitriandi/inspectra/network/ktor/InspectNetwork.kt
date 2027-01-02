@@ -116,7 +116,8 @@ private suspend fun PipelineContext<Any, HttpRequestBuilder>.answer(
         headers = Headers.build { mock.headers.forEach { (name, value) -> append(name, value) } },
         version = HttpProtocolVersion.HTTP_1_1,
         body = ByteReadChannel(mock.body),
-        callContext = requestContext,
+        // With the dispatcher of the engine, as a real response has.
+        callContext = client.coroutineContext + requestContext,
     )
     recording.responded(mock.status, mock.headers)
     val received = client.receivePipeline.execute(Unit, HttpClientCall(client, request, response).response)

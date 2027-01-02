@@ -67,6 +67,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.io.IOException
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
@@ -320,6 +321,15 @@ class InspectNetworkTest {
         assertEquals(listOf(true, true, false), calls.map { it.isMocked })
         assertEquals(listOf(Outcome.Done, Outcome.Done, Outcome.Done), calls.map { it.outcome })
         assertEquals(10L, calls.first().responseBody?.size)
+    }
+
+    @Test
+    fun a_mock_runs_where_the_engine_does() = withServer { url ->
+        startMocking("""[{"id":1,"url":"*/json"}]""")
+        // Ktor reads a stream there: always on iOS, and everywhere from version 4.
+        suspend fun dispatcher(path: String) = prepareGet("$url/$path").execute { it.coroutineContext[ContinuationInterceptor] }
+        assertNotNull(dispatcher("big"))
+        assertEquals(dispatcher("big"), dispatcher("json"))
     }
 
     @Test
