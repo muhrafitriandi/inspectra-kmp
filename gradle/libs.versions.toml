@@ -10,7 +10,8 @@ activity = "1.13.0"
 serialization = "1.11.0"
 kotest = "6.2.7"
 coroutines = "1.11.0"
-ktor = "3.6.2"
+# The lowest version that works. An app with a newer one keeps its own; CI tests the newest too, see ci.yml.
+ktor = "3.3.3"
 # The oldest line that hosts still use. Version 5 is compatible with it.
 okhttp = "4.12.0"
 ktlint-gradle = "14.2.0"

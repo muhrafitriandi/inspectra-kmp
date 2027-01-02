@@ -11,6 +11,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
  * For a tool with screens of its own: while this is part of the tool's content, Back in the panel (the button and Android's
  * gesture) calls [onBack] instead of leaving the tool. The last one added goes first.
  */
+@InternalInspectraApi
 @Composable
 public fun ToolBackHandler(onBack: () -> Unit) {
     val back = LocalToolBack.current ?: return

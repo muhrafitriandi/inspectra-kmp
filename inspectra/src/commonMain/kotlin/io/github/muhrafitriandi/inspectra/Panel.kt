@@ -49,14 +49,14 @@ internal fun Panel(
     onBack: @Composable (enabled: Boolean, back: () -> Unit) -> Unit = { _, _ -> },
 ) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
-    val open = session.tools.firstOrNull { it.id == openId && session.isAvailable(it) }
+    val open = session.tools.firstOrNull { it.id == openId }
     val toolBack = remember { ToolBack() }
     val back = { if (!toolBack.handle()) openId = null }
     onBack(open != null, back)
     MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))) {
-                Header(session, title = open?.title, onBack = back, onClose = onClose)
+                Header(title = open?.title, onBack = back, onClose = onClose)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (open != null) {
                         CompositionLocalProvider(LocalToolBack provides toolBack) { open.Content() }
@@ -72,49 +72,36 @@ internal fun Panel(
 
 @Composable
 private fun Header(
-    session: Session,
     title: String?,
     onBack: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val environment = session.environment
     Column(
         Modifier
-            .background(environment.color)
+            .background(InspectraColor)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
             .padding(horizontal = 8.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (title != null) TextButton(onBack) { Text("Back", color = environment.textColor) }
+            if (title != null) TextButton(onBack) { Text("Back", color = OnInspectraColor) }
             Text(
                 title ?: "Inspectra",
                 Modifier.weight(1f).padding(8.dp).semantics { heading() },
-                color = environment.textColor,
+                color = OnInspectraColor,
                 style = MaterialTheme.typography.titleLarge,
             )
-            TextButton(onClose) { Text("Close", color = environment.textColor) }
+            TextButton(onClose) { Text("Close", color = OnInspectraColor) }
         }
-        Text(
-            if (environment.isProduction) "${environment.name} · production data" else environment.name,
-            Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
-            color = environment.textColor,
-            style = MaterialTheme.typography.labelLarge,
-        )
     }
 }
 
 @Composable
 private fun ToolList(session: Session, onOpen: (InspectraTool) -> Unit) {
-    if (session.tools.isEmpty()) {
-        Text("No tools yet. Pass them to Inspectra.start.", Modifier.padding(16.dp))
-        return
-    }
     LazyColumn(Modifier.fillMaxSize()) {
         items(session.tools, key = { it.id }) { tool ->
-            val available = session.isAvailable(tool)
-            Column(Modifier.fillMaxWidth().clickable(enabled = available) { onOpen(tool) }.padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().clickable { onOpen(tool) }.padding(16.dp)) {
                 Text(tool.title, style = MaterialTheme.typography.titleMedium)
-                Text(if (available) tool.risk.description else "Off in production", style = MaterialTheme.typography.bodyMedium)
+                Text(tool.risk.description, style = MaterialTheme.typography.bodyMedium)
             }
             HorizontalDivider()
         }
@@ -124,7 +111,7 @@ private fun ToolList(session: Session, onOpen: (InspectraTool) -> Unit) {
 @Composable
 private fun ListActions(session: Session, onClose: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        if (session.tools.isNotEmpty()) TextButton({ session.tools.forEach { it.clear() } }) { Text("Clear all") }
+        TextButton({ session.tools.forEach { it.clear() } }) { Text("Clear all") }
         if (session.showButton) {
             TextButton(
                 {

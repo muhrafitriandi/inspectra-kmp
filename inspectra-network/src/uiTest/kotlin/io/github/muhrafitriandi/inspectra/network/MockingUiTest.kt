@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class MockingUiTest {
     private val mocking = MockingTool()
-    private val network = NetworkTool(mocking = mocking)
+    private val network = NetworkTool(mocking)
     private val back = ToolBack()
 
     private fun start() = mocking.start(

@@ -1,8 +1,8 @@
 # Inspectra
 
-A library that adds an in-app toolbox for developers and testers of Kotlin Multiplatform apps (Android and iOS) to an app: a floating button opens a panel with tools. It is made for internal builds, and comes with a check that your store build doesn't contain it.
+A library that adds an in-app toolbox for developers and testers of Kotlin Multiplatform apps (Android and iOS) to an app: a floating button opens a panel with tools. Debug builds get the toolbox, release builds get an empty function.
 
-**Status:** two tools work: a network inspector and API mocking, for Ktor and OkHttp. The first snapshot goes to GitHub Packages.
+**Status:** two tools work: a network inspector and API mocking, for Ktor and OkHttp. Not on Maven Central yet.
 
 - [Add it to an app](docs/SETUP.md)
 - [Plan](docs/PLAN.md): feasibility, architecture, roadmap
@@ -10,14 +10,14 @@ A library that adds an in-app toolbox for developers and testers of Kotlin Multi
 
 | Folder | What it is |
 | --- | --- |
-| `inspectra-core` | What a tool needs: the contract, the environment, redaction |
+| `inspectra-core` | What a tool needs: the contract and redaction |
 | `inspectra` | The floating button and the panel |
 | `inspectra-network` | The network inspector and API mocking, with their screens |
-| `inspectra-network-ktor` | Connects them to a Ktor client |
-| `inspectra-network-okhttp` | Connects them to an OkHttp client, Android only |
+| `inspectra-ktor`, `inspectra-okhttp` | What an app adds to debug builds. OkHttp is for Android only |
+| `inspectra-ktor-no-op`, `inspectra-okhttp-no-op` | What an app adds to release builds: the same function, empty |
 | `ios-tests` | The bare app that the iOS UI tests need to run against. Never published |
-| `.github/consumer` | Stands in for an app, to check what was published |
-| `scripts/store-check.py` | Fails when a build contains Inspectra |
+| `.github/consumer` | Stands in for an app: the same code must compile with the real libraries and with the no-ops |
+| `scripts/store-check.py` | Fails when a build contains more of Inspectra than the no-op |
 
 Check everything that doesn't need a device:
 

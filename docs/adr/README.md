@@ -7,9 +7,10 @@ Records 0001 to 0004 answer the questions of Phase 0. All its proofs passed toge
 | [0001](0001-ktor-hook.md) | Can Inspectra see and mock every Ktor call, on iOS too? | Yes; the way changed in 0006 |
 | [0002](0002-android-button.md) | Does a button inside each activity work? | Yes, but dialogs cover it |
 | [0003](0003-ios-button.md) | Does a button-sized iOS window work? | Yes, in the simulator |
-| [0004](0004-store-builds.md) | Can store builds leave Inspectra out completely? | Yes, on both platforms |
-| [0005](0005-toolbox.md) | What shape do the toolbox and its tools have? | Two modules, a five-part tool, strict in production |
-| [0006](0006-network-inspector.md) | How does the network inspector record calls? | With a Ktor plugin that masks before it stores |
+| [0004](0004-store-builds.md) | Can store builds leave Inspectra out completely? | Yes, on both platforms. Replaced by 0008 |
+| [0005](0005-toolbox.md) | What shape do the toolbox and its tools have? | Two modules and a five-part tool |
+| [0006](0006-network-inspector.md) | How does the network inspector record calls? | In Ktor's pipelines, masked before it is stored |
 | [0007](0007-mocking.md) | How do mocks work? | They answer in the adapters, are saved on the device, and show on the button |
+| [0008](0008-simple-integration.md) | How does an app add Inspectra? | One dependency for debug, a no-op for release, and one `inspect()` |
 
 Nothing ran on a real device yet: [the checklist](../IPHONE-CHECK.md). The throwaway code of Phase 0 is in the history, under [`spikes/` at `d3a5e6c`](https://github.com/muhrafitriandi/inspectra-kmp/tree/d3a5e6c/spikes).

@@ -28,7 +28,7 @@ internal class SceneOverlay(
     private val session: Session,
     private val store: ButtonPositionStore,
 ) {
-    private val controller = ButtonController(session.environment, onTap = ::open, onDrag = ::drag, onResize = ::place)
+    private val controller = ButtonController(onTap = ::open, onDrag = ::drag, onResize = ::place)
     private val button = ButtonWindow(scene).apply {
         windowLevel = UIWindowLevelAlert + 1
         rootViewController = controller

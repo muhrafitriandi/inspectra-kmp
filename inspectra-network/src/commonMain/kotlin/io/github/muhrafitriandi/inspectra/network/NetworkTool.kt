@@ -20,30 +20,26 @@ import kotlinx.coroutines.launch
 import kotlin.time.Clock
 
 /**
- * Shows the app's network calls. An adapter feeds it, such as `inspect(network)` in a Ktor client's configuration.
+ * Shows the app's network calls. An adapter feeds it, such as `inspect()` for a Ktor client.
  *
  * Calls are kept in memory only, and masked before that: see [Redaction] for what it can and can't recognise. Bodies other than
- * JSON and forms have no names to judge by, so only their size is shown, unless [showOtherText] is on.
+ * JSON and forms have no names to judge by, so only their size is shown.
  *
- * @param showOtherText also shows HTML, XML and plain text. Only links in them are masked, so leave it off if they can hold secrets.
- * @param mocking answers calls of the same clients. Add it to the app's tools too, or it stays off.
+ * @param mocking answers calls of the same clients, once it is started.
  */
+@InternalInspectraApi
 public class NetworkTool internal constructor(
-    redaction: Redaction,
-    showOtherText: Boolean,
     internal val mocking: MockingTool?,
     private val limits: Limits,
     /** Runs one thing at a time, in order: that is what keeps the log consistent. */
     dispatcher: CoroutineDispatcher,
 ) : InspectraTool {
-    public constructor(redaction: Redaction = Redaction.Default, showOtherText: Boolean = false, mocking: MockingTool? = null) :
-        this(redaction, showOtherText, mocking, Limits(), Dispatchers.Default.limitedParallelism(1))
+    public constructor(mocking: MockingTool? = null) : this(mocking, Limits(), Dispatchers.Default.limitedParallelism(1))
 
     override val id: String get() = "network"
     override val title: String get() = "Network"
     override val risk: ToolRisk get() = ToolRisk.Observe
 
-    private val masking = Masking(redaction, showOtherText)
     private val log = MutableStateFlow(emptyList<NetworkCall>())
     private var lastId = 0L
 
@@ -51,15 +47,12 @@ public class NetworkTool internal constructor(
     private val worker = CoroutineScope(SupervisorJob() + dispatcher + CoroutineExceptionHandler { _, _ -> })
 
     /** In bytes. A larger body is not kept, so an adapter needn't read it. */
-    @InternalInspectraApi
     public val bodyLimit: Int get() = limits.body
 
     /** The newest call first. */
-    @InternalInspectraApi
     public val calls: StateFlow<List<NetworkCall>> get() = log
 
     /** What an adapter has to answer with instead of sending the call. Null when it should be sent. */
-    @InternalInspectraApi
     public suspend fun answerTo(
         method: String,
         url: String,
@@ -71,8 +64,8 @@ public class NetworkTool internal constructor(
      *
      * @param body null when it can only be read by sending it, such as an upload from a file.
      * @param isMocked the answer comes from [answerTo].
+     * @param redaction what to mask in this call. Each client can have names of its own.
      */
-    @InternalInspectraApi
     public fun record(
         method: String,
         url: String,
@@ -80,14 +73,19 @@ public class NetworkTool internal constructor(
         body: ByteArray?,
         bodySize: Long? = body?.size?.toLong(),
         isMocked: Boolean = false,
+        redaction: Redaction = Redaction.Default,
     ): CallRecording {
+        val masking = Masking(redaction)
         val startedAt = Clock.System.now()
         val kept = body?.takeIf { it.size <= limits.body }?.copyOf() ?: body?.let { ByteArray(0) }
+        // Here and not on the worker: no one gets to hold the real ones.
+        val maskedUrl = masking.url(url)
+        val maskedHeaders = masking.headers(headers)
         var id = 0L
         worker.launch {
             id = ++lastId
-            val requestBody = masking.body(headers, kept, bodySize, limits.body)
-            val call = NetworkCall(id, method, masking.url(url), startedAt, masking.headers(headers), requestBody, isMocked = isMocked)
+            val requestBody = masking.body(maskedHeaders, kept, bodySize, limits.body)
+            val call = NetworkCall(id, method, maskedUrl, startedAt, maskedHeaders, requestBody, isMocked = isMocked)
             log.value = (listOf(call) + log.value).withinLimits()
         }
         return CallRecording(limits.body, masking) { change ->

@@ -1,37 +1,38 @@
 package io.github.muhrafitriandi.inspectra
 
-import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
-import io.github.muhrafitriandi.inspectra.core.InspectraEnvironment
 import io.github.muhrafitriandi.inspectra.core.InspectraTool
+import io.github.muhrafitriandi.inspectra.core.InternalInspectraApi
 
 /**
- * Starts the toolbox. Call it once, in `Application.onCreate`.
- *
  * Dialogs are windows of their own and cover the button. For that case, and for when the button is hidden, the app's icon gets an
  * "Inspectra" shortcut (long press, Android 7.1 and later) that opens the panel over the running app.
- *
- * @param allowInProduction tools that may run although [environment] is production. Without it, only tools that just look do.
- * @param showButton false when the app opens the panel itself, with [Inspectra.open].
  */
-public fun Inspectra.start(
-    application: Application,
-    environment: InspectraEnvironment,
-    tools: List<InspectraTool>,
-    allowInProduction: Set<InspectraTool> = emptySet(),
-    showButton: Boolean = true,
-) {
-    val session = Session(environment, tools, allowInProduction, showButton, open = { application.startActivity(panelIntent(application)) })
-    start(session)
-    session.startTools { AndroidToolStorage(application, it) }
-    application.registerActivityLifecycleCallbacks(ButtonAttacher(session, ButtonPositionStore(application)))
-    addShortcut(application)
+@InternalInspectraApi
+public actual fun Inspectra.start(tools: List<InspectraTool>): Boolean {
+    val button = InspectraProvider.button ?: return false
+    val application = button.application
+    val session = Session(tools, open = { application.startActivity(panelIntent(application)) })
+    if (begin(session)) {
+        onMainThread {
+            session.startTools { AndroidToolStorage(application, it) }
+            button.attach()
+            addShortcut(application)
+        }
+    }
+    return true
+}
+
+private fun onMainThread(action: () -> Unit) {
+    if (Looper.myLooper() == Looper.getMainLooper()) action() else Handler(Looper.getMainLooper()).post(action)
 }
 
 /** In the app's own task, so that closing the panel returns to the screen it was opened from. */

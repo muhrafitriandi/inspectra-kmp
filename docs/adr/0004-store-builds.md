@@ -1,6 +1,6 @@
 # 0004: Store builds leave Inspectra out at build time
 
-Status: accepted. Date: 1 January 2027.
+Status: replaced by [0008](0008-simple-integration.md). Date: 1 January 2027.
 
 ## Decision
 

@@ -1,4 +1,7 @@
-import io.github.muhrafitriandi.inspectra.Inspectra
-import io.github.muhrafitriandi.inspectra.start
+import io.github.muhrafitriandi.inspectra.ktor.inspect
+import io.ktor.client.HttpClient
 
-fun startDevTools() = Inspectra.start(environment, tools = listOf(network, mocking))
+fun start(client: HttpClient) {
+    client.inspect()
+    client.inspect(redact = setOf("X-Client-Id"))
+}

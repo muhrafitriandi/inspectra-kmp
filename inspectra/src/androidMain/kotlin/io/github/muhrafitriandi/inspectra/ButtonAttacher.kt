@@ -4,13 +4,32 @@ import android.app.Activity
 import android.app.Application
 import android.os.Bundle
 import android.view.ViewGroup
+import java.lang.ref.WeakReference
 
-/** Puts the button into every activity's own window: no permission, and nothing to add to the app's screens. */
-internal class ButtonAttacher(
-    private val session: Session,
-    private val store: ButtonPositionStore,
-) : Application.ActivityLifecycleCallbacks {
+/**
+ * Puts the button into every activity's own window: no permission, and nothing to add to the app's screens. It does nothing until
+ * Inspectra has started.
+ */
+internal class ButtonAttacher(val application: Application) : Application.ActivityLifecycleCallbacks {
+    private val store = ButtonPositionStore(application)
+    private var resumed: WeakReference<Activity>? = null
+
+    /** For a start that comes after the first screen, such as when the app creates its HTTP client late. */
+    fun attach() {
+        resumed?.get()?.let(::attachTo)
+    }
+
     override fun onActivityResumed(activity: Activity) {
+        resumed = WeakReference(activity)
+        attachTo(activity)
+    }
+
+    override fun onActivityPaused(activity: Activity) {
+        if (resumed?.get() === activity) resumed = null
+    }
+
+    private fun attachTo(activity: Activity) {
+        val session = Inspectra.session ?: return
         if (activity is PanelActivity) return
         val window = activity.window.decorView as ViewGroup
         val button = window.findViewWithTag<FloatingButton>(FloatingButton.TAG)
@@ -27,8 +46,6 @@ internal class ButtonAttacher(
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
 
     override fun onActivityStarted(activity: Activity) = Unit
-
-    override fun onActivityPaused(activity: Activity) = Unit
 
     override fun onActivityStopped(activity: Activity) = Unit
 

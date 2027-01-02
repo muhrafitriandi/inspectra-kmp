@@ -8,15 +8,18 @@ kotlin {
         namespace = "consumer"
         compileSdk = 37
         minSdk = 24
+        withJava()
     }
     iosArm64()
     iosSimulatorArm64()
     sourceSets {
-        val version = "0.1.0-SNAPSHOT"
-        commonMain.dependencies {
-            implementation("io.github.muhrafitriandi.inspectra:inspectra:$version")
-            implementation("io.github.muhrafitriandi.inspectra:inspectra-network-ktor:$version")
+        // The same code has to compile with both: -Pinspectra.noop=true takes what a release build gets.
+        val noop = if (providers.gradleProperty("inspectra.noop").orNull == "true") "-no-op" else ""
+        fun inspectra(name: String) = "io.github.muhrafitriandi.inspectra:inspectra-$name$noop:0.1.0-SNAPSHOT"
+        androidMain.dependencies {
+            implementation(inspectra("ktor"))
+            implementation(inspectra("okhttp"))
         }
-        androidMain.dependencies { implementation("io.github.muhrafitriandi.inspectra:inspectra-network-okhttp:$version") }
+        iosMain.dependencies { implementation(inspectra("ktor")) }
     }
 }

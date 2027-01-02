@@ -38,17 +38,16 @@ internal class FloatingButton(
     private var notes: Job? = null
 
     init {
-        val environment = session.environment
         tag = TAG
         show(note = null)
         gravity = Gravity.CENTER
         maxLines = 2
         setPadding(dp(6f), 0, dp(6f), 0)
         TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 8, 14, 1, TypedValue.COMPLEX_UNIT_DIP)
-        setTextColor(environment.textColor.toArgb())
+        setTextColor(OnInspectraColor.toArgb())
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(environment.color.copy(alpha = 1f).toArgb())
+            setColor(InspectraColor.toArgb())
         }
         elevation = dp(12f).toFloat()
         layoutParams = FrameLayout.LayoutParams(sizePx, sizePx)
@@ -74,8 +73,8 @@ internal class FloatingButton(
     }
 
     private fun show(note: String?) {
-        text = session.environment.buttonText(note)
-        contentDescription = session.environment.buttonDescription(note)
+        text = buttonText(note)
+        contentDescription = buttonDescription(note)
     }
 
     fun place() {
