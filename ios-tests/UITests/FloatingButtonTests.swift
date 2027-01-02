@@ -154,6 +154,26 @@ final class FloatingButtonTests: XCTestCase {
         launch("swiftui")
     }
 
+    /// Inspectra's window is above alerts. The share sheet has to open above that, and give the panel back.
+    func testShareSheetOpensAboveThePanel() {
+        launch("swiftui")
+        bubble.tap()
+        XCTAssertTrue(tool.waitForExistence(timeout: 20))
+        tool.tap()
+        app.buttons["Share a file"].tap()
+        let file = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'inspectra-test'")).firstMatch
+        let up = file.waitForExistence(timeout: 30)
+        shoot("ios-share")
+        if !up { app.debugDescription.split(separator: "\n").forEach { print("TREE \($0)") } }
+        XCTAssertTrue(up, "the share sheet shows the file")
+        // A phone has a cross for it, an iPad closes its bubble on a tap beside it.
+        let close = app.buttons["header.closeButton"].exists ? app.buttons["header.closeButton"] : app.buttons["Close"]
+        if close.exists { close.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.05)).tap() }
+        XCTAssertTrue(file.waitForNonExistence(timeout: 10), "closed")
+        panel.tap()
+        XCTAssertTrue(bubble.waitForExistence(timeout: 20), "button is back")
+    }
+
     func testDragToTheBottomHides() {
         launch("swiftui")
         let target = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.92))

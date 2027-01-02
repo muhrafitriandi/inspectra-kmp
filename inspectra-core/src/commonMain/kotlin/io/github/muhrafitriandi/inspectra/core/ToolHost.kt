@@ -16,12 +16,16 @@ import androidx.compose.runtime.staticCompositionLocalOf
  *
  * @property close closes the panel.
  * @param leave goes from a tool back to the hub.
+ * @param onShare opens the system's share sheet.
+ * @property about the app and the phone, for a report: names and what they are.
  */
 @InternalInspectraApi
 @Stable
 public class ToolHost(
     public val close: () -> Unit,
     private val leave: () -> Unit,
+    private val onShare: (SharedContent) -> Unit = {},
+    public val about: List<Pair<String, String>> = emptyList(),
 ) {
     /** The window has room for several panes: the hub stands beside the tool, which can show its list and its detail together. */
     public var isWide: Boolean by mutableStateOf(false)
@@ -43,6 +47,9 @@ public class ToolHost(
     public fun message(text: String, undo: (() -> Unit)? = null) {
         message = Message(text, undo)
     }
+
+    /** Nothing leaves the phone by itself: the system asks where it should go. */
+    public fun share(content: SharedContent): Unit = onShare(content)
 
     internal fun clearMessage(shown: Message) {
         if (message === shown) message = null
@@ -80,3 +87,17 @@ public fun ToolBackHandler(onBack: () -> Unit) {
         onDispose { host.offBack(handler) }
     }
 }
+
+/** @property text a message. Not together with [files]: many apps take only one of the two. */
+@InternalInspectraApi
+public class SharedContent(
+    public val files: List<SharedFile> = emptyList(),
+    public val text: String? = null,
+)
+
+/** @property name with its extension, and without a `/`. */
+@InternalInspectraApi
+public class SharedFile(
+    public val name: String,
+    public val text: String,
+)

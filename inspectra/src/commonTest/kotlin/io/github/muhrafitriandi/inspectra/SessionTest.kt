@@ -33,7 +33,7 @@ class SessionTest {
         override fun write(text: String) = Unit
     }
 
-    private fun session(vararg tools: InspectraTool) = Session(tools.toList(), "App 1.0", ButtonSwitch(false, TestScope()) {}, open = {})
+    private fun session(vararg tools: InspectraTool) = Session(tools.toList(), "App 1.0", "Phone", ButtonSwitch(false, TestScope()) {}, open = {})
 
     @Test
     fun every_tool_starts_with_a_storage_of_its_own() {

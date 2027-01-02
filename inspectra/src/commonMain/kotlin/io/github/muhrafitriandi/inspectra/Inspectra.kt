@@ -39,6 +39,8 @@ internal class Session(
     val tools: List<InspectraTool>,
     /** The app's name and version, for the top of the hub. */
     val app: String,
+    /** Its model and system, for a report. */
+    val phone: String,
     val button: ButtonSwitch,
     val open: () -> Unit,
 ) {

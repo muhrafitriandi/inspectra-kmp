@@ -58,6 +58,7 @@ import io.ktor.utils.io.readBuffer
 import io.ktor.utils.io.writeStringUtf8
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -69,6 +70,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.IOException
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.Test
@@ -248,10 +250,18 @@ class InspectTest {
 
     @Test
     fun a_connection_that_breaks_halfway_fails_in_the_app_too() = withServer { url ->
-        suspend fun HttpClient.readBroken() = prepareGet("$url/broken").execute {
-            val body = it.bodyAsChannel()
-            goOn.send(Unit)
-            runCatching { body.readBuffer() }
+        suspend fun HttpClient.readBroken(): Result<Any> {
+            val read = CompletableDeferred<Result<Any>>()
+            // After the read has failed, Ktor's own clean-up hangs about once in 400 times, also without Inspectra.
+            withTimeoutOrNull(1_000) {
+                prepareGet("$url/broken").execute {
+                    val body = it.bodyAsChannel()
+                    goOn.send(Unit)
+                    read.complete(runCatching { body.readBuffer() })
+                }
+            }
+            assertTrue(read.isCompleted, "the read itself never hangs")
+            return read.await()
         }
         HttpClient(realEngine).use { assertTrue(it.readBroken().isFailure, "the engine alone should notice") }
         assertTrue(readBroken().isFailure, "the app should notice with Inspectra too")

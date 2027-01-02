@@ -70,7 +70,7 @@ class PanelUiTest {
         BoxWithConstraints {
             val density = Density(constraints.maxWidth / width.toFloat())
             CompositionLocalProvider(LocalDensity provides density) {
-                Panel(Session(tools.toList(), "Kopi 4.12.0", button, open = {}), onClose = { closed++ })
+                Panel(Session(tools.toList(), "Kopi 4.12.0", "Pixel", button, open = {}), onClose = { closed++ })
             }
         }
     }

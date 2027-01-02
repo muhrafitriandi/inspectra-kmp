@@ -38,3 +38,14 @@ internal fun durationText(duration: Duration): String {
 }
 
 private fun oneDecimal(value: Long, unit: Long) = "${value / unit}.${value % unit * 10 / unit}"
+
+/** Such as "get-v1-orders-422", for the name of a file. */
+internal fun String.slug(): String = lowercase().map {
+    if (it in 'a'..'z' ||
+        it in '0'..'9'
+    ) {
+        it
+    } else {
+        '-'
+    }
+}.joinToString("").split('-').filter { it.isNotEmpty() }.joinToString("-").take(60).ifEmpty { "inspectra" }

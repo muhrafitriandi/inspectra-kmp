@@ -90,7 +90,8 @@ It shows a call as the app sees it: redirects and an `Authenticator`'s second tr
 - **The button** opens the hub, which says what each tool has: "15 calls, 4 with problems". The button itself counts the problems too, and says `MOCK` while a mock is on.
 - **Hide the button** by dragging it to the bottom middle, or in the settings. It comes back after 10 seconds, or when the app is opened again. On Android it can also stay off until you turn it on: hold the app's icon and choose "Inspectra".
 - **Find a call** by its URL, status, headers, bodies or error. `4xx` finds all client errors.
-- **Copy** a value by tapping it, and a whole part with the icon in its title.
+- **Copy** a value by tapping it, and a whole part with the icon in its title. "Copy as cURL" is in the menu.
+- **Select** several calls: hold one, then tick more, also across searches. "Mock" makes a mock of each.
 
 ## Answer calls without the server
 
@@ -103,6 +104,21 @@ Open a call and choose "Mock", or press "New mock" in the Mocking tool:
 The first mock from the top that is on and fits answers, and "Used 3 times" says how often it did. Hold a mock to copy or delete it. Live connections such as WebSockets are never mocked.
 
 Mocks stay on after a restart. The button then says `MOCK`, and "All off" in the Mocking tool switches them off. They are saved on the device as you typed them, so keep real secrets out of them.
+
+## Share calls
+
+Share one call, one part of it, the selected ones, or all that are shown:
+
+| Format | For |
+| --- | --- |
+| Markdown, plain text | Reading it in a chat, GitHub or Jira. Choose which parts go in |
+| cURL | Running it again in a terminal |
+| HAR | Proxyman, Charles and the developer tools of browsers |
+| Collection | [A file for Inspectra](COLLECTION-FORMAT.md) |
+
+Passwords and tokens were masked before they were stored, so no file has them. What looks personal, such as an email address, is hidden too, and the sheet lists it so that you can show it. Inspectra judges by the name of a field, so look at the preview before you send something outside of the team.
+
+**Report a problem** (in the menu of a call) writes a report with what happened, what you expected, the app, the phone and the calls before it, and adds these calls as a collection.
 
 ## Check the store build
 

@@ -1,11 +1,16 @@
 package io.github.muhrafitriandi.inspectra
 
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.ShortcutManager
+import android.net.Uri
+import android.os.SystemClock
+import android.provider.OpenableColumns
 import android.view.MotionEvent
 import android.view.WindowInsets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
@@ -17,16 +22,22 @@ import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import io.github.muhrafitriandi.inspectra.core.SharedContent
+import io.github.muhrafitriandi.inspectra.core.SharedFile
 import io.github.muhrafitriandi.inspectra.core.ToolStatus
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.FileNotFoundException
 import java.lang.ref.WeakReference
 import java.util.regex.Pattern
 
@@ -45,6 +56,15 @@ class FloatingButtonTest {
     }
 
     private inline fun <reified A : Activity> on(block: (ActivityScenario<A>) -> Unit) = ActivityScenario.launch(A::class.java).use(block)
+
+    private fun waitFor(what: String, condition: () -> Boolean) {
+        val end = SystemClock.uptimeMillis() + 10_000
+        while (!condition()) {
+            if (SystemClock.uptimeMillis() > end) screenshot("failed-${System.currentTimeMillis()}")
+            assertTrue(what, SystemClock.uptimeMillis() <= end)
+            SystemClock.sleep(50)
+        }
+    }
 
     private fun screenshot(name: String) {
         device.takeScreenshot(File(instrumentation.targetContext.getExternalFilesDir(null), "$name.png"))
@@ -280,5 +300,46 @@ class FloatingButtonTest {
                 assertEquals(listOf(TestTool), Inspectra.session?.tools)
             }
         }
+    }
+
+    @Test
+    fun shared_files_reach_the_app_that_gets_them() = on<ComposeActivity> { scenario ->
+        val content = SharedContent(listOf(SharedFile("a b.md", "é"), SharedFile("c.inspectra.json", "{}")))
+        lateinit var intent: Intent
+        scenario.onActivity { intent = sendIntent(it, content) }
+        assertEquals(Intent.ACTION_SEND_MULTIPLE, intent.action)
+        assertTrue("it may read them", intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        val resolver = instrumentation.targetContext.contentResolver
+        val files = (0 until intent.clipData!!.itemCount).map { intent.clipData!!.getItemAt(it).uri }.map { uri ->
+            val name = resolver.query(uri, null, null, null, null)!!.use { cursor ->
+                cursor.moveToFirst()
+                cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME))
+            }
+            name to resolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+        }
+        assertEquals(listOf("a b.md" to "é", "c.inspectra.json" to "{}"), files)
+    }
+
+    @Test
+    fun nobody_gets_a_file_outside_of_the_folder() = on<ComposeActivity> {
+        val context = instrumentation.targetContext
+        File(context.cacheDir, "private").writeText("x")
+        val uri = Uri.parse("content://${context.packageName}.inspectra/..%2Fprivate")
+        assertThrows(FileNotFoundException::class.java) { context.contentResolver.openInputStream(uri) }
+    }
+
+    @Test
+    fun the_share_sheet_opens() = on<ComposeActivity> { scenario ->
+        find(button)
+        scenario.onActivity { activity -> MainScope().launch { activity.share(SharedContent(text = "Hello from the test")) } }
+        // The system's own screen. On older versions of Android, the button can still be seen above it. The app is paused a
+        // moment before the sheet has the focus, and until then nothing would get the press of "Back".
+        waitFor("the sheet takes over") {
+            val focused = instrumentation.uiAutomation.rootInActiveWindow?.packageName
+            scenario.state != Lifecycle.State.RESUMED && focused != null && focused != instrumentation.targetContext.packageName
+        }
+        screenshot("share")
+        device.pressBack()
+        waitFor("the app is back") { scenario.state == Lifecycle.State.RESUMED }
     }
 }

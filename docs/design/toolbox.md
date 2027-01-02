@@ -188,13 +188,13 @@ Compares address, query, headers and bodies of both calls, plus status, time and
 - **Typed secrets:** a token typed into a mock stays on that phone. It is masked when shared.
 - **iOS backups:** Android's folder is already excluded from backups, **iOS's isn't today.** It matters more with saved calls, so step 1 fixes it.
 - **Nothing is sent by itself.** Every file leaves through the system's share sheet, after a tap.
-- **Release builds:** the no-op doesn't change. `store-check.py` also has to fail on the new file provider.
+- **Release builds:** the no-op doesn't change. `store-check.py` also fails on the new file provider, whose name it already looks for.
 
 ## 9. Platforms
 
 | | Android | iOS |
 | --- | --- | --- |
-| Share | System share sheet. Needs a `FileProvider`: Inspectra declares a subclass of its own, so it can't clash with the app's | `UIActivityViewController`, from Inspectra's own window. An iPad needs an anchor for it |
+| Share | System share sheet. Inspectra's own provider hands out the file, so it can't clash with the app's ([ADR 0012](../adr/0012-sharing.md)) | `UIActivityViewController`, from Inspectra's own window. An iPad needs an anchor for it |
 | Choose a file | System file picker, no permission | `UIDocumentPickerViewController`, no setup |
 | Shared file is deleted | At the next start, from the cache folder | The same |
 | Button returns "when the app is opened again" | When the first screen is created without saved state and no other screen is alive | When the app starts again |

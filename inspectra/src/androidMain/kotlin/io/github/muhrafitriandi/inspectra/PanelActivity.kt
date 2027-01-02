@@ -14,6 +14,6 @@ internal class PanelActivity : ComponentActivity() {
         // An old shortcut, opened in a build that doesn't start Inspectra.
         if (session == null) return finish()
         enableEdgeToEdge()
-        setContent { Panel(session, onClose = ::finish, onBack = { enabled, back -> BackHandler(enabled, back) }) }
+        setContent { Panel(session, onClose = ::finish, onShare = ::share, onBack = { enabled, back -> BackHandler(enabled, back) }) }
     }
 }
