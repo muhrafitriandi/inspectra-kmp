@@ -85,8 +85,9 @@ class NetworkUiTest {
         onNodeWithText("Clear search and filters").performClick()
 
         onNodeWithText("/users").performClick()
-        scrollTo("•••")
         waitFor("Response body")
+        scrollTo("token")
+        onNodeWithText("abc", substring = true).assertDoesNotExist()
         scrollTo("\"Ana\"")
         scrollTo("\"•••\"")
         back()
@@ -129,6 +130,7 @@ class NetworkUiTest {
         show(1)
         onNodeWithText("/many").performClick()
         onNode(isToggleable() and hasText("JSON")).performClick()
+        waitFor("Find in this call")
         onNodeWithText("Find in this call").performClick()
         onNode(hasSetTextAction()).performTextInput("id  n299")
         waitFor("None")
