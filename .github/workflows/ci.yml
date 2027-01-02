@@ -21,10 +21,22 @@ jobs:
       - run: .github/ci-gradle.sh
       - name: Style and shared tests
         run: ./gradlew ktlintCheck testAndroidHostTest
+      - name: The newest Ktor works too
+        run: ./gradlew :inspectra-ktor:testAndroidHostTest -Pinspectra.ktor=3.6.2
       - name: The library can be published, and the code of its device tests compiles
         run: ./gradlew publishToMavenLocal assembleAndroidDeviceTest compileTestKotlinIosSimulatorArm64 :ios-tests:compileKotlinIosSimulatorArm64
+      - name: The same app code compiles with the real libraries and with the no-ops
+        run: |
+          for noop in false true; do
+            ./gradlew -p .github/consumer -Pinspectra.local=true -Pinspectra.noop=$noop compileAndroidMainJavaWithJavac compileKotlinIosArm64 compileKotlinIosSimulatorArm64
+          done
       - name: The store check finds Inspectra, and only Inspectra
         run: |
+          for client in ktor okhttp; do
+            python3 scripts/store-check.py present inspectra-$client/build/outputs/aar/inspectra-$client.aar
+            python3 scripts/store-check.py absent inspectra-$client-no-op/build/outputs/aar/inspectra-$client-no-op.aar
+          done
+          python3 scripts/store-check.py absent inspectra-ktor-no-op/build/classes/kotlin/iosArm64/main/klib/inspectra-ktor-no-op
           apk=inspectra/build/outputs/apk/androidTest/inspectra-androidTest.apk
           python3 scripts/store-check.py present $apk
           if python3 scripts/store-check.py absent $apk; then echo "::error::it missed Inspectra"; exit 1; fi
@@ -32,7 +44,7 @@ jobs:
           python3 scripts/store-check.py absent other.txt
           if python3 scripts/store-check.py absent missing.apk; then echo "::error::it passed without a file"; exit 1; fi
       - name: Android lint
-        run: ./gradlew :inspectra-core:lint :inspectra:lint :inspectra-network:lint :inspectra-network-ktor:lint :inspectra-network-okhttp:lint
+        run: ./gradlew :inspectra-core:lint :inspectra:lint :inspectra-network:lint :inspectra-ktor:lint :inspectra-okhttp:lint
       - run: mkdir apks && cp */build/outputs/apk/androidTest/*.apk apks/
       - uses: actions/upload-artifact@v7
         with: { name: apks, path: apks, retention-days: 3 }
@@ -64,11 +76,14 @@ jobs:
             adb shell settings put global hide_error_dialogs 1
             adb install -r -t inspectra-androidTest.apk
             adb install -r -t inspectra-network-androidTest.apk
+            adb install -r -t inspectra-ktor-androidTest.apk
             adb shell am instrument -w io.github.muhrafitriandi.inspectra.test/androidx.test.runner.AndroidJUnitRunner | tee android.log
             adb shell am instrument -w io.github.muhrafitriandi.inspectra.network.test/androidx.test.runner.AndroidJUnitRunner | tee network.log
+            adb shell am instrument -w io.github.muhrafitriandi.inspectra.ktor.test/androidx.test.runner.AndroidJUnitRunner | tee ktor.log
             mkdir -p shots && adb pull /sdcard/Android/data/io.github.muhrafitriandi.inspectra.test/files shots/ || true
             grep -q "^OK (" android.log
             grep -q "^OK (" network.log
+            grep -q "^OK (" ktor.log
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: "android-${{ matrix.api }}", path: "shots\n*.log", retention-days: 14, if-no-files-found: ignore }

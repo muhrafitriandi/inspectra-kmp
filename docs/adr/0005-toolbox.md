@@ -1,6 +1,6 @@
 # 0005: The toolbox's shape
 
-Status: accepted. Date: 1 January 2027.
+Status: accepted. Date: 1 January 2027. [0008](0008-simple-integration.md) changed its API, its module names and its rules for production.
 
 ## Decision
 

@@ -1,6 +1,6 @@
 # Inspectra: feasibility, architecture and roadmap
 
-Status: proposal, 1 January 2027. **Phase 0 is done: all four proofs are a yes.** The results and limits in [`docs/adr/`](adr/README.md). Where they differ from this plan, the records win.
+Status: proposal, 1 January 2027. **Phase 0 is done: all four proofs are a yes.** The results and limits in [`docs/adr/`](adr/README.md). Where they differ from this plan, the records win: above all [0008](adr/0008-simple-integration.md), which replaces section 7, the environment and the example in section 4.
 
 How sure each claim is:
 - **[tested]**: run in a throwaway spike. Ktor 3.6.2 on the JVM and the iOS simulator; the buttons on an Android emulator and the iOS simulator.
@@ -94,8 +94,8 @@ I read READMEs and didn't run these libraries. I found no navigation inspector i
 inspectra-core            tool contract, environment, redaction, bounded buffer, small UI kit
 inspectra                 the shell: floating button, tool list, attaching on Android and iOS
 inspectra-network         recorder, mock engine, both screens
-  inspectra-network-ktor
-  inspectra-network-okhttp        (Android, JVM)
+  inspectra-ktor
+  inspectra-okhttp                (Android, JVM)
 inspectra-preferences     incl. SharedPreferences and NSUserDefaults (no extra dependency)
   inspectra-preferences-datastore
 inspectra-navigation

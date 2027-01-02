@@ -3,10 +3,7 @@ package io.github.muhrafitriandi.inspectra.network
 import io.github.muhrafitriandi.inspectra.core.Redaction
 
 /** Turns what went over the network into what may be kept. */
-internal class Masking(
-    private val redaction: Redaction,
-    private val showOtherText: Boolean,
-) {
+internal class Masking(private val redaction: Redaction) {
     fun url(url: String): String = redaction.url(url)
 
     fun headers(headers: List<Pair<String, String>>): List<Pair<String, String>> = headers.map { (name, value) ->
@@ -20,8 +17,15 @@ internal class Masking(
         }
     }
 
-    /** Messages of network errors often name the URL. */
-    fun reason(cause: Throwable): String = listOfNotNull(cause::class.simpleName, cause.message?.let(redaction::urlsIn)).joinToString(": ")
+    /** Messages of network errors often name the URL, and can quote a header. */
+    fun reason(cause: Throwable, headers: List<Pair<String, String>>): String {
+        // `Bearer abc`, and `abc` alone.
+        val secrets = headers.filter { (name, _) -> redaction.isSensitive(name) }.flatMap { (_, value) -> listOf(value, value.substringAfter(' ')) }
+        val message = cause.message?.let { text ->
+            secrets.filter { it.isNotBlank() }.sortedByDescending { it.length }.fold(redaction.urlsIn(text)) { all, secret -> all.replace(secret, Redaction.MASK) }
+        }
+        return listOfNotNull(cause::class.simpleName, message).joinToString(": ")
+    }
 
     fun body(
         headers: List<Pair<String, String>>,
@@ -43,11 +47,8 @@ internal class Masking(
         }
         if (type == "application/x-www-form-urlencoded") return NetworkBody(redaction.query(text), size, null)
         redaction.json(text)?.let { return NetworkBody(it, size, null) }
-        return when {
-            type != null && type.endsWith("json") -> hidden("Not valid JSON, so it can't be masked")
-            showOtherText -> NetworkBody(redaction.urlsIn(text), size, null)
-            else -> hidden("${type ?: "Text without a type"} can't be masked, so it isn't shown")
-        }
+        val isJson = type != null && type.endsWith("json")
+        return hidden(if (isJson) "Not valid JSON, so it can't be masked" else "${type ?: "Text without a type"} can't be masked, so it isn't shown")
     }
 
     private fun List<Pair<String, String>>.valueOf(name: String) = firstOrNull { it.first.equals(name, ignoreCase = true) }?.second

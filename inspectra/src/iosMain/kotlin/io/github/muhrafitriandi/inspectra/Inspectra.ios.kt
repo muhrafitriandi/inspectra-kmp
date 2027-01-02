@@ -1,23 +1,24 @@
 package io.github.muhrafitriandi.inspectra
 
-import io.github.muhrafitriandi.inspectra.core.InspectraEnvironment
 import io.github.muhrafitriandi.inspectra.core.InspectraTool
+import io.github.muhrafitriandi.inspectra.core.InternalInspectraApi
+import platform.Foundation.NSThread
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
 
-/**
- * Starts the toolbox. Call it once, when the app starts: in the `init` of a SwiftUI `App`, or in the app delegate.
- *
- * @param allowInProduction tools that may run although [environment] is production. Without it, only tools that just look do.
- * @param showButton false when the app opens the panel itself, with [Inspectra.open].
- */
-public fun Inspectra.start(
-    environment: InspectraEnvironment,
-    tools: List<InspectraTool>,
-    allowInProduction: Set<InspectraTool> = emptySet(),
-    showButton: Boolean = true,
-) {
+@InternalInspectraApi
+public actual fun Inspectra.start(tools: List<InspectraTool>): Boolean {
     val overlays = SceneOverlays()
-    val session = Session(environment, tools, allowInProduction, showButton, open = overlays::openInActiveScene)
-    start(session)
-    session.startTools(::IosToolStorage)
-    overlays.watch(session)
+    val session = Session(tools, open = overlays::openInActiveScene)
+    if (begin(session)) {
+        onMainThread {
+            session.startTools(::IosToolStorage)
+            overlays.watch(session)
+        }
+    }
+    return true
+}
+
+private fun onMainThread(action: () -> Unit) {
+    if (NSThread.isMainThread) action() else dispatch_async(dispatch_get_main_queue(), action)
 }

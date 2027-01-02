@@ -1,6 +1,6 @@
 # 0006: The network inspector records through a Ktor plugin
 
-Status: accepted. Replaces [0001](0001-ktor-hook.md). Date: 1 January 2027.
+Status: accepted. Replaces [0001](0001-ktor-hook.md). Date: 1 January 2027. [0008](0008-simple-integration.md) changed its API, its module names and its rules for production.
 
 ## Decision
 
@@ -25,6 +25,6 @@ Status: accepted. Replaces [0001](0001-ktor-hook.md). Date: 1 January 2027.
 ## Consequences
 
 - Needs Ktor 3.2 or newer. Only 3.6.2 is tested.
-- Shared code never mentions Inspectra, if it takes the client's extra configuration as a parameter ([how](../SETUP.md#show-network-calls)).
+- Shared code never mentions Inspectra, if it takes the client's extra configuration as a parameter ([how](../SETUP.md)).
 - A streamed upload shows its size only, and server-sent events and WebSockets show only their start.
 - While a response is being streamed, up to 256 KB of it is in memory unmasked. It is masked when the response ends, before anything can show it.

@@ -16,23 +16,19 @@ import kotlinx.serialization.json.JsonPrimitive
  *
  * It can't recognise a secret under an ordinary name, in free text, or in the path of a URL. Add names for those your app has.
  */
+@InternalInspectraApi
 public class Redaction private constructor(
     private val names: Set<String>,
     private val parts: Set<String>,
-    private val visible: Set<String>,
 ) {
     /** Also masks values stored under exactly these names. */
-    public fun withNames(vararg names: String): Redaction = Redaction(this.names + normalized(names), parts, visible)
+    public fun withNames(vararg names: String): Redaction = Redaction(this.names + normalized(names), parts)
 
     /** Also masks values whose name contains one of these parts, such as "account" for `bankAccountNumber`. */
-    public fun withNamesContaining(vararg parts: String): Redaction = Redaction(names, this.parts + normalized(parts), visible)
-
-    /** Shows values stored under exactly these names, even when another rule masks them, such as "nextPageToken". */
-    public fun showing(vararg names: String): Redaction = Redaction(this.names, parts, visible + normalized(names))
+    public fun withNamesContaining(vararg parts: String): Redaction = Redaction(names, this.parts + normalized(parts))
 
     public fun isSensitive(name: String): Boolean {
         val whole = name.normalized()
-        if (whole in visible) return false
         // `user[pin]` and `user.pin` are the field `pin`.
         val last = name.trimEnd(']').substringAfterLast('[').substringAfterLast('.').normalized()
         return whole in names || last in names || parts.any { it in whole }
@@ -103,7 +99,7 @@ public class Redaction private constructor(
         public const val MASK: String = "•••"
 
         /** Masks common names of passwords, tokens, keys, cookies and card security codes. */
-        public val Default: Redaction = Redaction(emptySet(), emptySet(), emptySet())
+        public val Default: Redaction = Redaction(emptySet(), emptySet())
             .withNamesContaining(
                 "password", "passwd", "passphrase", "passcode", "secret", "token", "credential", "api key", "private key",
                 "access key", "authorization", "cookie", "session id", "signature", "jwt",

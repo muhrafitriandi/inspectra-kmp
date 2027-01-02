@@ -3,7 +3,6 @@
 package io.github.muhrafitriandi.inspectra
 
 import androidx.compose.ui.graphics.Color
-import io.github.muhrafitriandi.inspectra.core.InspectraEnvironment
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.CValue
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -35,7 +34,6 @@ internal class ButtonWindow(scene: UIWindowScene) : UIWindow(windowScene = scene
 }
 
 internal class ButtonController(
-    private val environment: InspectraEnvironment,
     private val onTap: () -> Unit,
     private val onDrag: (UIPanGestureRecognizer) -> Unit,
     private val onResize: () -> Unit,
@@ -43,16 +41,16 @@ internal class ButtonController(
     private val button = UIButton.buttonWithType(UIButtonTypeCustom)
 
     fun show(note: String?) {
-        button.setTitle(environment.buttonText(note), UIControlStateNormal)
-        button.accessibilityLabel = environment.buttonDescription(note)
+        button.setTitle(buttonText(note), UIControlStateNormal)
+        button.accessibilityLabel = buttonDescription(note)
     }
 
     override fun viewDidLoad() {
         super.viewDidLoad()
         button.setFrame(CGRectMake(0.0, 0.0, BUTTON_SIZE, BUTTON_SIZE))
         // An image, not a corner radius: with a corner radius, accessibility can't press the button (docs/adr/0003-ios-button.md).
-        button.setBackgroundImage(circle(environment.color.copy(alpha = 1f).toUIColor()), UIControlStateNormal)
-        button.setTitleColor(environment.textColor.toUIColor(), UIControlStateNormal)
+        button.setBackgroundImage(circle(InspectraColor.toUIColor()), UIControlStateNormal)
+        button.setTitleColor(OnInspectraColor.toUIColor(), UIControlStateNormal)
         button.titleLabel?.apply {
             textAlignment = NSTextAlignmentCenter
             numberOfLines = 2

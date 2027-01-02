@@ -9,14 +9,15 @@ kotlin {
     explicitApi()
     compilerOptions { optIn.add("io.github.muhrafitriandi.inspectra.core.InternalInspectraApi") }
     android {
-        namespace = "io.github.muhrafitriandi.inspectra.network.okhttp"
+        namespace = "io.github.muhrafitriandi.inspectra.okhttp"
         compileSdk = 37
         minSdk = 24
         withHostTest { }
     }
     sourceSets {
         androidMain.dependencies {
-            api(project(":inspectra-network"))
+            implementation(project(":inspectra"))
+            implementation(project(":inspectra-network"))
             api(libs.okhttp)
             implementation(libs.coroutines.core)
         }

@@ -27,8 +27,9 @@ import kotlinx.serialization.json.Json
  * Answers chosen network calls instead of the server: with a response, a failure, or either of them late. Pass it to the
  * [NetworkTool] too, which has the connection to the app's client.
  *
- * Mocks are kept between runs. They only work after `Inspectra.start`, and in production only if the app allows this tool there.
+ * Mocks are kept between runs. They only work after [start].
  */
+@InternalInspectraApi
 public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) : InspectraTool {
     public constructor() : this(Dispatchers.Default.limitedParallelism(1))
 
@@ -45,7 +46,6 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
     /** The newest first, which is also the order in which they are tried. Null until they are read from the device. */
     internal val mocks: StateFlow<List<Mock>?> get() = saved
 
-    /** False when the environment turned the tool off, or the app didn't add it to the tools. */
     internal val isStarted: Boolean get() = storage.value != null
 
     override fun start(storage: ToolStorage) {
@@ -59,7 +59,6 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
     }
 
     /** The answer of the first mock that is on and fits. Null when the call should go to the server. */
-    @InternalInspectraApi
     public suspend fun answerTo(
         method: String,
         url: String,

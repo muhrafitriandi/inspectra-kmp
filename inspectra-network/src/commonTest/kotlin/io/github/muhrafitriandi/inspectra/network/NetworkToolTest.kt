@@ -6,8 +6,11 @@ import io.kotest.property.arbitrary.int
 import io.kotest.property.arbitrary.list
 import io.kotest.property.checkAll
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -15,8 +18,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class NetworkToolTest {
-    private fun tool(showOtherText: Boolean = false, limits: NetworkTool.Limits = NetworkTool.Limits()) =
-        NetworkTool(Redaction.Default, showOtherText, mocking = null, limits, Dispatchers.Unconfined)
+    private fun tool(limits: NetworkTool.Limits = NetworkTool.Limits(), dispatcher: CoroutineDispatcher = Dispatchers.Unconfined) = NetworkTool(mocking = null, limits, dispatcher)
 
     private fun NetworkTool.start(
         url: String = "https://a.b/c",
@@ -59,7 +61,7 @@ class NetworkToolTest {
 
     @Test
     fun keeps_no_secret_anywhere() {
-        val tool = tool(showOtherText = true)
+        val tool = tool()
         val secret = "hunter2"
         tool.record(
             "POST",
@@ -90,10 +92,61 @@ class NetworkToolTest {
     }
 
     @Test
+    fun masks_the_names_of_an_app_wherever_they_are() {
+        val tool = tool()
+        tool.record(
+            "POST",
+            "https://a.b/c?clientId=hunter2",
+            listOf("x-client-ID" to "hunter2", "Authorization" to "hunter2", "Accept" to "text/html"),
+            """{"client_id":"hunter2"}""".encodeToByteArray(),
+            redaction = Redaction.Default.withNames("Client-Id", "X-Client-Id"),
+        ).run {
+            responded(200, listOf("X-CLIENT-ID" to "hunter2"))
+            received("client-id=hunter2".encodeToByteArray())
+            finished()
+        }
+        val call = tool.calls.value.single()
+        assertTrue("hunter2" !in call.toString(), call.toString())
+        assertEquals(listOf("x-client-ID" to "•••", "Authorization" to "•••", "Accept" to "text/html"), call.requestHeaders)
+        assertEquals(listOf("X-CLIENT-ID" to "•••"), call.responseHeaders)
+    }
+
+    @Test
+    fun masks_the_headers_before_it_hands_them_on() {
+        // Runs nothing until it is asked to.
+        val later = mutableListOf<Runnable>()
+        val tool = tool(
+            dispatcher = object : CoroutineDispatcher() {
+                override fun dispatch(context: CoroutineContext, block: Runnable) {
+                    later += block
+                }
+            },
+        )
+        val sent = mutableListOf("Cookie" to "a")
+        val received = mutableListOf("Set-Cookie" to "b")
+        tool.record("GET", "https://a.b", sent, ByteArray(0)).responded(200, received)
+        sent.clear()
+        received.clear()
+        while (later.isNotEmpty()) later.removeAt(0).run()
+        val call = tool.calls.value.single()
+        assertEquals(listOf("Cookie" to "•••"), call.requestHeaders, "read before the app goes on")
+        assertEquals(listOf("Set-Cookie" to "•••"), call.responseHeaders, "read before the app goes on")
+    }
+
+    @Test
+    fun masks_a_header_that_an_error_quotes() {
+        fun reason(message: String, vararg headers: Pair<String, String>) = tool().run {
+            start().failed(IllegalStateException(message), headers.toList())
+            (calls.value.single().outcome as Outcome.Failed).reason
+        }
+        assertEquals("IllegalStateException: Bad ••• in •••", reason("Bad Bearer hunter2 in hunter2", "Authorization" to "Bearer hunter2"))
+        assertEquals("IllegalStateException: Bad text/html", reason("Bad text/html", "Accept" to "text/html", "Cookie" to ""))
+    }
+
+    @Test
     fun hides_what_it_cannot_mask() {
         val html = "<b>token</b>".encodeToByteArray()
         assertEquals(NetworkBody(null, 12, "text/html can't be masked, so it isn't shown"), tool().respond("text/html; charset=utf-8", html))
-        assertEquals("<b>token</b>", tool(showOtherText = true).respond("text/html", html).text)
         assertEquals("Not valid JSON, so it can't be masked", tool().respond("application/json", "{\"token\":".encodeToByteArray()).note)
         assertEquals("image/png isn't text", tool().respond("image/png", byteArrayOf(-119, 80, -1)).note)
         assertEquals("Compressed with br", tool().respond("application/json", byteArrayOf(-119, 80, -1), encoding = "br").note)
@@ -175,13 +228,14 @@ class NetworkToolTest {
     fun stays_within_its_limits() = runTest {
         checkAll(50, Arb.list(Arb.int(0..40), 0..30)) { sizes ->
             val limits = NetworkTool.Limits(calls = 8, body = 30, total = 60)
-            val tool = tool(showOtherText = true, limits = limits)
-            sizes.forEach { tool.respond("text/plain", "x".repeat(it).encodeToByteArray()) }
+            val tool = tool(limits)
+            // A JSON text of exactly this many characters, or none.
+            sizes.forEach { tool.respond("application/json", (if (it < 2) "" else "[" + "1".repeat(it - 2) + "]").encodeToByteArray()) }
             val calls = tool.calls.value
             assertTrue(calls.size <= limits.calls)
             assertTrue(calls.sumOf { it.responseBody?.text?.length ?: 0 } <= limits.total)
             assertEquals(calls.map { it.id }.sortedDescending(), calls.map { it.id })
-            if (sizes.isNotEmpty()) assertEquals(sizes.last().toLong(), calls.first().responseBody?.size)
+            if (sizes.isNotEmpty()) assertEquals(sizes.last().takeIf { it >= 2 }?.toLong() ?: 0, calls.first().responseBody?.size)
         }
     }
 

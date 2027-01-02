@@ -2,7 +2,7 @@ import XCTest
 
 final class FloatingButtonTests: XCTestCase {
     private let app = XCUIApplication()
-    private var bubble: XCUIElement { app.descendants(matching: .any)["Inspectra UAT"] }
+    private var bubble: XCUIElement { app.descendants(matching: .any)["Open Inspectra"] }
     private var panel: XCUIElement { app.staticTexts["Test tool"] }
 
     override func setUp() { continueAfterFailure = false }
@@ -61,7 +61,7 @@ final class FloatingButtonTests: XCTestCase {
         panel.tap()
         app.buttons["Simulate"].tap()
         app.buttons["Close"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["Inspectra UAT, MOCK"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.descendants(matching: .any)["Open Inspectra, MOCK"].waitForExistence(timeout: 20))
         shoot("ios-note")
     }
 
@@ -169,7 +169,7 @@ final class FloatingButtonTests: XCTestCase {
         app.buttons["New window"].firstMatch.tap()
         waitForStatus("2 scenes, 2 windows, 2 controllers", timeout: 20)
         shoot("ipad-windows")
-        print("RESULT buttons on screen: \(app.descendants(matching: .any).matching(identifier: "Inspectra UAT").count)")
+        print("RESULT buttons on screen: \(app.descendants(matching: .any).matching(identifier: "Open Inspectra").count)")
         bubble.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(panel.waitForExistence(timeout: 20))
         XCTAssertEqual(app.staticTexts.matching(identifier: "Test tool").count, 1, "one panel")
@@ -187,7 +187,7 @@ final class FloatingButtonTests: XCTestCase {
         sleep(2)
         app.activate()
         XCTAssertTrue(bubble.waitForExistence(timeout: 20))
-        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "Inspectra UAT").count, 1, "one button only")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "Open Inspectra").count, 1, "one button only")
         openAndClosePanel()
     }
 }

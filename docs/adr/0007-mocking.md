@@ -1,6 +1,6 @@
 # 0007: Mocks answer in the adapters, and live on the device
 
-Status: accepted. Date: 2 January 2027.
+Status: accepted. Date: 2 January 2027. [0008](0008-simple-integration.md) changed its API, its module names and its rules for production.
 
 ## Decision
 

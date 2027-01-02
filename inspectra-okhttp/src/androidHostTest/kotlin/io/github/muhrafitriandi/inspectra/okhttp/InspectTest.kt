@@ -1,5 +1,6 @@
-package io.github.muhrafitriandi.inspectra.network.okhttp
+package io.github.muhrafitriandi.inspectra.okhttp
 
+import io.github.muhrafitriandi.inspectra.core.Redaction
 import io.github.muhrafitriandi.inspectra.core.ToolStorage
 import io.github.muhrafitriandi.inspectra.network.MockingTool
 import io.github.muhrafitriandi.inspectra.network.NetworkCall
@@ -42,11 +43,11 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class InspectNetworkTest {
+class InspectTest {
     private val mocking = MockingTool()
-    private val network = NetworkTool(mocking = mocking)
+    private val network = NetworkTool(mocking)
     private val server = MockWebServer()
-    private val client = OkHttpClient.Builder().inspect(network).readTimeout(2, TimeUnit.SECONDS).build()
+    private val client = OkHttpClient.Builder().inspect(network, Redaction.Default.withNames("X-Client-Id")).readTimeout(2, TimeUnit.SECONDS).build()
     private val json = "application/json".toMediaType()
 
     @AfterTest
@@ -70,6 +71,31 @@ class InspectNetworkTest {
             override fun write(text: String) = Unit
         },
     )
+
+    @Test
+    fun masks_the_usual_headers_and_those_of_the_app_both_ways() {
+        server.enqueue(answer("{}").setHeader("x-client-id", "hunter2").setHeader("Set-Cookie", "a=hunter2"))
+        val request: Request.Builder.() -> Unit = { header("X-CLIENT-ID", "hunter2").header("Authorization", "Bearer hunter2") }
+        assertEquals("hunter2", call("/id", request).execute().use { it.header("X-Client-Id").also { _ -> it.body!!.string() } }, "the app gets the real one")
+        assertEquals("hunter2", server.takeRequest().getHeader("X-Client-Id"), "the server too")
+        val call = ended(1).single()
+        assertTrue("hunter2" !in call.toString(), call.toString())
+        assertEquals(listOf("•••", "•••"), call.requestHeaders.filter { it.first.lowercase() in setOf("x-client-id", "authorization") }.map { it.second })
+        assertEquals(listOf("•••", "•••"), call.responseHeaders.filter { it.first.lowercase() in setOf("x-client-id", "set-cookie") }.map { it.second })
+    }
+
+    @Test
+    fun a_second_time_changes_nothing() {
+        server.enqueue(answer("{}"))
+        val copy = client.newBuilder().inspect(network, Redaction.Default).build()
+        copy.newCall(Request.Builder().url(url("/id")).header("X-Client-Id", "hunter2").build()).execute().use { it.body!!.string() }
+        assertTrue("hunter2" !in ended(1).single().toString())
+    }
+
+    @Test
+    fun does_nothing_where_inspectra_cannot_run() {
+        assertEquals(emptyList(), OkHttpClient.Builder().inspect(redact = setOf("X-Client-Id")).build().interceptors)
+    }
 
     @Test
     fun records_a_call_and_leaves_its_answer_alone() {

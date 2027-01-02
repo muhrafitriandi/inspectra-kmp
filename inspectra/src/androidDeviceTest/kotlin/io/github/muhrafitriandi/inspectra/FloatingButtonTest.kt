@@ -1,11 +1,9 @@
 package io.github.muhrafitriandi.inspectra
 
 import android.app.Activity
-import android.app.Application
 import android.content.pm.ShortcutManager
 import android.view.MotionEvent
 import android.view.WindowInsets
-import androidx.compose.ui.graphics.Color
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
@@ -17,7 +15,6 @@ import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
-import io.github.muhrafitriandi.inspectra.core.InspectraEnvironment
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -34,7 +31,7 @@ import java.util.regex.Pattern
 class FloatingButtonTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device = UiDevice.getInstance(instrumentation)
-    private val button = By.desc("Inspectra UAT")
+    private val button = By.desc("Open Inspectra")
     private val panel = By.text("Test tool")
 
     private fun find(selector: BySelector): UiObject2 {
@@ -121,7 +118,7 @@ class FloatingButtonTest {
         find(button)
         try {
             TestTool.buttonNote.value = "MOCK"
-            find(By.desc("Inspectra UAT, MOCK"))
+            find(By.desc("Open Inspectra, MOCK"))
             screenshot("note")
         } finally {
             TestTool.buttonNote.value = null
@@ -231,16 +228,18 @@ class FloatingButtonTest {
     }
 
     private companion object {
-        /** What an app does in `Application.onCreate`. */
+        /** After the first screen, as in an app that creates its HTTP client late, and from a thread of its own. */
         @JvmStatic
         @BeforeClass
-        fun start() = InstrumentationRegistry.getInstrumentation().run {
-            runOnMainSync {
-                Inspectra.start(
-                    application = targetContext.applicationContext as Application,
-                    environment = InspectraEnvironment(name = "UAT", color = Color(0xFFFF9800), isProduction = false),
-                    tools = listOf(TestTool),
-                )
+        fun starts_late_and_only_once() {
+            ActivityScenario.launch(PlainActivity::class.java).use {
+                val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+                val button = By.desc("Open Inspectra")
+                assertNull("nothing shows before the start", device.wait(Until.findObject(button), 1_000))
+                assertTrue(Inspectra.start(listOf(TestTool)))
+                assertTrue("on the screen that is already open", device.wait(Until.hasObject(button), 10_000))
+                assertTrue(Inspectra.start(emptyList()))
+                assertEquals(listOf(TestTool), Inspectra.session?.tools)
             }
         }
     }

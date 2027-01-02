@@ -1,4 +1,4 @@
-package io.github.muhrafitriandi.inspectra.network.ktor
+package io.github.muhrafitriandi.inspectra.ktor
 
 import io.ktor.client.engine.HttpClientEngineFactory
 import io.ktor.client.engine.okhttp.OkHttp

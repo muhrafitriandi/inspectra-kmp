@@ -19,9 +19,11 @@ public class CallRecording internal constructor(
 
     /** The response has started. */
     public fun responded(status: Int, headers: List<Pair<String, String>>) {
-        this.headers = headers
+        // Not in the update, which runs later: no one gets to hold the real ones.
+        val masked = masking.headers(headers)
+        this.headers = masked
         hasResponded = true
-        update { it.copy(status = status, responseHeaders = masking.headers(headers)) }
+        update { it.copy(status = status, responseHeaders = masked) }
     }
 
     /** The next part of the response's body: the first [count] of [bytes], which the caller may use again afterwards. */
@@ -30,10 +32,15 @@ public class CallRecording internal constructor(
     /** The whole body has arrived. */
     public fun finished(): Unit = end({ Outcome.Done }) { masking.body(headers, body.bytes(), body.size, limit) }
 
-    /** The call ended early. A cancellation without a deeper cause means that the app stopped it. Ignored after the call has ended. */
-    public fun failed(cause: Throwable) {
+    /**
+     * The call ended early. A cancellation without a deeper cause means that the app stopped it. Ignored after the call has ended.
+     *
+     * @param headers of the request and the response: an error can quote the secrets in them.
+     */
+    public fun failed(cause: Throwable, headers: List<Pair<String, String>> = emptyList()) {
         val deepest = generateSequence(cause) { if (it is CancellationException) it.cause else null }.last()
-        end({ if (deepest is CancellationException) Outcome.Stopped else Outcome.Failed(masking.reason(deepest)) }) {
+        val outcome = if (deepest is CancellationException) Outcome.Stopped else Outcome.Failed(masking.reason(deepest, headers))
+        end({ outcome }) {
             NetworkBody(null, body.size, if (body.size > 0) "Only a part arrived" else null)
         }
     }

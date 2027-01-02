@@ -1,5 +1,6 @@
-package io.github.muhrafitriandi.inspectra.network.ktor
+package io.github.muhrafitriandi.inspectra.ktor
 
+import io.github.muhrafitriandi.inspectra.core.Redaction
 import io.github.muhrafitriandi.inspectra.core.ToolStorage
 import io.github.muhrafitriandi.inspectra.network.MockingTool
 import io.github.muhrafitriandi.inspectra.network.NetworkCall
@@ -25,6 +26,7 @@ import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.get
 import io.ktor.client.request.head
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.prepareGet
 import io.ktor.client.request.setBody
@@ -49,18 +51,19 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import io.ktor.server.sse.sse
 import io.ktor.server.websocket.webSocket
+import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.readBuffer
-import io.ktor.utils.io.readLine
 import io.ktor.utils.io.writeStringUtf8
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -82,13 +85,16 @@ import io.ktor.server.websocket.WebSockets as ServerWebSockets
 /** The platform's real engine: OkHttp on the JVM, Darwin (NSURLSession) on iOS. */
 expect val realEngine: HttpClientEngineFactory<*>
 
-class InspectNetworkTest {
+class InspectTest {
     private val mocking = MockingTool()
-    private val network = NetworkTool(mocking = mocking)
+    private val redaction = Redaction.Default.withNames("X-Client-Id")
+    private val network = NetworkTool(mocking)
 
     /** More than Ktor buffers by itself. */
     private val big = """{"text":"${"x".repeat(3_000_000)}"}"""
-    private val goOn = CompletableDeferred<Unit>()
+
+    /** Lets the server go on with one answer. */
+    private val goOn = Channel<Unit>(1)
 
     private fun withServer(config: HttpClientConfig<*>.() -> Unit = {}, block: suspend HttpClient.(url: String) -> Unit) = runTest {
         withContext(Dispatchers.Default) {
@@ -98,6 +104,11 @@ class InspectNetworkTest {
                 routing {
                     get("/json") { call.respondText("""{"a":1,"token":"t"}""", ContentType.Application.Json) }
                     get("/big") { call.respondText(big, ContentType.Application.Json) }
+                    get("/id") {
+                        call.response.headers.append("x-client-id", "hunter2")
+                        call.response.headers.append("Set-Cookie", "a=hunter2")
+                        call.respondText("""{"xClientId":"hunter2"}""", ContentType.Application.Json)
+                    }
                     get("/busy") { call.respond(HttpStatusCode.ServiceUnavailable) }
                     get("/private") {
                         val isNew = call.request.headers[HttpHeaders.Authorization] == "Bearer new"
@@ -113,7 +124,7 @@ class InspectNetworkTest {
                         call.respondBytesWriter(ContentType.Application.Json) {
                             writeStringUtf8("[1,\n")
                             flush()
-                            goOn.await()
+                            goOn.receive()
                             writeStringUtf8("2]")
                         }
                     }
@@ -121,7 +132,7 @@ class InspectNetworkTest {
                         call.respondBytesWriter(ContentType.Application.Json, contentLength = 1_000) {
                             writeStringUtf8("[1,\n")
                             flush()
-                            goOn.await()
+                            goOn.receive()
                             error("The server stops halfway")
                         }
                     }
@@ -130,10 +141,8 @@ class InspectNetworkTest {
                     webSocket("/chat") { send(Frame.Text((incoming.receive() as Frame.Text).readText().uppercase())) }
                 }
             }.start(wait = false)
-            val client = HttpClient(realEngine) {
-                inspect(network)
-                config()
-            }
+            val client = HttpClient(realEngine, config)
+            client.inspect(network, redaction)
             try {
                 withTimeout(8_000) { client.block("http://127.0.0.1:${server.engine.resolvedConnectors().first().port}") }
             } finally {
@@ -141,6 +150,12 @@ class InspectNetworkTest {
                 server.stop(0, 0)
             }
         }
+    }
+
+    /** Ktor's own function for this has another name in older versions. */
+    private suspend fun ByteReadChannel.nextLine() = buildString {
+        val byte = ByteArray(1)
+        while (readAvailable(byte) > 0 && byte[0] != '\n'.code.toByte()) append(byte[0].toInt().toChar())
     }
 
     /** As they would have been saved in an earlier run of the app. */
@@ -224,9 +239,9 @@ class InspectNetworkTest {
     fun hands_over_a_stream_as_it_arrives() = withServer { url ->
         prepareGet("$url/lines").execute {
             val body = it.bodyAsChannel()
-            assertEquals("[1,", body.readLine())
-            goOn.complete(Unit)
-            assertEquals("2]", body.readLine())
+            assertEquals("[1,", body.nextLine())
+            goOn.send(Unit)
+            assertEquals("2]", body.nextLine())
         }
         assertEquals("[1,2]", theCall().responseBody?.text)
     }
@@ -235,7 +250,7 @@ class InspectNetworkTest {
     fun a_connection_that_breaks_halfway_fails_in_the_app_too() = withServer { url ->
         suspend fun HttpClient.readBroken() = prepareGet("$url/broken").execute {
             val body = it.bodyAsChannel()
-            goOn.complete(Unit)
+            goOn.send(Unit)
             runCatching { body.readBuffer() }
         }
         HttpClient(realEngine).use { assertTrue(it.readBroken().isFailure, "the engine alone should notice") }
@@ -303,6 +318,26 @@ class InspectNetworkTest {
     }
 
     @Test
+    fun masks_the_usual_headers_and_those_of_the_app_both_ways() = withServer { url ->
+        val response = get("$url/id") {
+            header("X-CLIENT-ID", "hunter2")
+            header("Authorization", "Bearer hunter2")
+        }
+        assertEquals("hunter2", response.headers["X-Client-Id"], "the app gets the real one")
+        val call = theCall()
+        assertTrue("hunter2" !in call.toString(), call.toString())
+        assertEquals(listOf("•••", "•••"), call.requestHeaders.filter { it.first.lowercase() in setOf("x-client-id", "authorization") }.map { it.second })
+        assertEquals(listOf("•••", "•••"), call.responseHeaders.filter { it.first.lowercase() in setOf("x-client-id", "set-cookie") }.map { it.second })
+    }
+
+    @Test
+    fun a_second_time_changes_nothing() = withServer { url ->
+        inspect(network, Redaction.Default)
+        get("$url/id") { header("X-Client-Id", "hunter2") }
+        assertTrue("hunter2" !in theCall().toString())
+    }
+
+    @Test
     fun shows_what_was_compressed() = withServer(compression) { url ->
         assertEquals("""{"zipped":true}""", get("$url/gzip").bodyAsText())
         assertEquals("""{"zipped":true}""", theCall().responseBody?.text)
@@ -315,7 +350,7 @@ class InspectNetworkTest {
         assertEquals(418, response.status.value)
         assertEquals("1", response.headers["X-A"])
         assertEquals("""{"mock":1}""", response.bodyAsText())
-        assertEquals("""{"mock":1}""", prepareGet("$url/json").execute { it.bodyAsChannel().readLine() }, "a stream too")
+        assertEquals("""{"mock":1}""", prepareGet("$url/json").execute { it.bodyAsChannel().nextLine() }, "a stream too")
         assertEquals("real", post("$url/echo") { setBody("real") }.bodyAsText(), "the rest still reaches the server")
         val calls = ended(3)
         assertEquals(listOf(true, true, false), calls.map { it.isMocked })

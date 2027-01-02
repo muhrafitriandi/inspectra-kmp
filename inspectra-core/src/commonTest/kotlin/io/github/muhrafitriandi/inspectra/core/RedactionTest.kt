@@ -24,12 +24,11 @@ class RedactionTest {
     }
 
     @Test
-    fun an_app_adds_and_removes_names() {
-        val own = redaction.withNames("nationalId").withNamesContaining("account").showing("nextPageToken")
+    fun an_app_adds_names() {
+        val own = redaction.withNames("nationalId").withNamesContaining("account")
         assertTrue(own.isSensitive("national_id"))
         assertTrue(own.isSensitive("bankAccountNumber"))
-        assertFalse(own.isSensitive("next_page_token"))
-        assertTrue(own.isSensitive("pageToken"))
+        assertTrue(own.isSensitive("Authorization"), "the defaults stay")
         assertFalse(redaction.isSensitive("nationalId"), "the default is unchanged")
     }
 

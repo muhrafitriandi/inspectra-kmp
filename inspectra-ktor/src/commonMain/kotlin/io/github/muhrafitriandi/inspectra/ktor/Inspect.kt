@@ -1,11 +1,14 @@
-package io.github.muhrafitriandi.inspectra.network.ktor
+package io.github.muhrafitriandi.inspectra.ktor
 
+import io.github.muhrafitriandi.inspectra.Inspectra
+import io.github.muhrafitriandi.inspectra.core.Redaction
 import io.github.muhrafitriandi.inspectra.network.CallRecording
 import io.github.muhrafitriandi.inspectra.network.MockAnswer
 import io.github.muhrafitriandi.inspectra.network.MockFailure
 import io.github.muhrafitriandi.inspectra.network.NetworkTool
+import io.github.muhrafitriandi.inspectra.network.NetworkTools
+import io.github.muhrafitriandi.inspectra.start
 import io.ktor.client.HttpClient
-import io.ktor.client.HttpClientConfig
 import io.ktor.client.call.HttpClientCall
 import io.ktor.client.call.replaceResponse
 import io.ktor.client.plugins.HttpRequestTimeoutException
@@ -41,45 +44,58 @@ import kotlinx.coroutines.launch
 import kotlinx.io.IOException
 
 /**
- * Shows the client's calls in [network]: every attempt, so also retries, redirects and the refresh of a token.
+ * Shows this client's calls in Inspectra, and starts Inspectra if it isn't running. Call it once for each client, when the app
+ * starts: what was sent before isn't shown.
  *
- * With mocks in [network], this is also where they answer. The app's other plugins handle that like an answer from the server.
+ * It shows every attempt, so also retries, redirects and the refresh of a token. Its mocks answer here too, and the app's own
+ * plugins handle them like an answer from the server.
+ *
+ * Common secrets such as `Authorization`, `Cookie`, `Set-Cookie`, API keys, tokens and passwords are always masked before
+ * anything is stored.
+ *
+ * @param redact more names to mask, such as "X-Client-Id": in headers, JSON, forms and URLs, without regard to case.
  */
-public fun HttpClientConfig<*>.inspect(network: NetworkTool) {
-    install("InspectraNetwork") {
-        // Right around the engine: a hook any earlier would miss attempts, depending on which plugin the app installed first.
-        val before = PipelinePhase("InspectraRequest")
-        val after = PipelinePhase("InspectraResponse")
-        sendPipeline.insertPhaseBefore(HttpSendPipeline.Engine, before)
-        sendPipeline.insertPhaseAfter(HttpSendPipeline.Engine, after)
+public fun HttpClient.inspect(redact: Set<String> = emptySet()) {
+    val redaction = Redaction.Default.withNames(*redact.toTypedArray())
+    if (Inspectra.start(NetworkTools.all)) inspect(NetworkTools.network, redaction)
+}
 
-        sendPipeline.intercept(before) { content ->
-            val outgoing = content as? OutgoingContent
-            val body = outgoing.bytes()
-            val isLive = context.getCapabilityOrNull(WebSocketCapability) != null || context.getCapabilityOrNull(SSECapability) != null
-            val mock = if (isLive) null else network.answerTo(context.method.value, context.url.buildString(), body)
-            val recording = network.record(context, outgoing, body, isMocked = mock != null)
-            context.attributes.put(Recording, recording)
-            try {
-                if (mock == null) proceed() else answer(mock, this@install, recording)
-            } catch (cause: Throwable) {
-                recording.failed(cause)
-                throw cause
-            }
+internal fun HttpClient.inspect(network: NetworkTool, redaction: Redaction) {
+    if (Inspected in attributes) return
+    attributes.put(Inspected, Unit)
+    // Right around the engine: a hook any earlier would miss attempts, depending on which plugin the app installed first.
+    val before = PipelinePhase("InspectraRequest")
+    val after = PipelinePhase("InspectraResponse")
+    sendPipeline.insertPhaseBefore(HttpSendPipeline.Engine, before)
+    sendPipeline.insertPhaseAfter(HttpSendPipeline.Engine, after)
+
+    sendPipeline.intercept(before) { content ->
+        val outgoing = content as? OutgoingContent
+        val body = outgoing.bytes()
+        val isLive = context.getCapabilityOrNull(WebSocketCapability) != null || context.getCapabilityOrNull(SSECapability) != null
+        val mock = if (isLive) null else network.answerTo(context.method.value, context.url.buildString(), body)
+        val recording = network.record(context, outgoing, body, isMocked = mock != null, redaction)
+        context.attributes.put(Recording, recording)
+        try {
+            if (mock == null) proceed() else answer(mock, this@inspect, recording)
+        } catch (cause: Throwable) {
+            recording.failed(cause, context.headers.build().pairs())
+            throw cause
         }
-        sendPipeline.intercept(after) { call ->
-            val response = (call as HttpClientCall).response
-            call.attributes[Recording].responded(response.status.value, response.headers.pairs())
-        }
-        // Late enough to see the body decompressed.
-        receivePipeline.intercept(HttpReceivePipeline.After) { response ->
-            // An answer from Ktor's cache has none: it never reached the network.
-            val recording = response.call.attributes.getOrNull(Recording) ?: return@intercept
-            proceedWith(response.recordedBy(recording))
-        }
+    }
+    sendPipeline.intercept(after) { call ->
+        val response = (call as HttpClientCall).response
+        call.attributes[Recording].responded(response.status.value, response.headers.pairs())
+    }
+    // Late enough to see the body decompressed.
+    receivePipeline.intercept(HttpReceivePipeline.After) { response ->
+        // An answer from Ktor's cache has none: it never reached the network.
+        val recording = response.call.attributes.getOrNull(Recording) ?: return@intercept
+        proceedWith(response.recordedBy(recording))
     }
 }
 
+private val Inspected = AttributeKey<Unit>("InspectraInspected")
 private val Recording = AttributeKey<CallRecording>("InspectraRecording")
 
 /** Does what Ktor's engine and the phase after it do, without the network. */
@@ -129,13 +145,14 @@ private fun NetworkTool.record(
     content: OutgoingContent?,
     body: ByteArray?,
     isMocked: Boolean,
+    redaction: Redaction,
 ): CallRecording {
     val ofContent = listOfNotNull(
         content?.contentType?.let { HttpHeaders.ContentType to it.toString() },
         content?.contentLength?.let { HttpHeaders.ContentLength to it.toString() },
     )
     val headers = request.headers.build().pairs() + content?.headers?.pairs().orEmpty() + ofContent
-    return record(request.method.value, request.url.buildString(), headers, body, body?.size?.toLong() ?: content?.contentLength, isMocked)
+    return record(request.method.value, request.url.buildString(), headers, body, body?.size?.toLong() ?: content?.contentLength, isMocked, redaction)
 }
 
 private tailrec fun OutgoingContent?.bytes(): ByteArray? = when (this) {
@@ -172,17 +189,19 @@ private suspend fun HttpResponse.recordedBy(recording: CallRecording): HttpRespo
             val cancelled = runCatching { responseContext.ensureActive() }.exceptionOrNull()
             // Nobody can read the copy any more: that was the app, not the connection.
             val dropped = if (channel.isClosedForWrite) CancellationException("The app dropped the response") else null
-            recording.failed(cancelled ?: dropped ?: cause)
+            recording.failed(cancelled ?: dropped ?: cause, sentAndReceived())
             throw cause
         }
     }
     // When the app drops the response at once, the copying above never even starts.
     copy.job.invokeOnCompletion { cause ->
-        recording.failed(cause ?: CancellationException("The app dropped the response"))
+        recording.failed(cause ?: CancellationException("The app dropped the response"), sentAndReceived())
         source.cancel(cause)
     }
     return call.replaceResponse { copy.channel }.response
 }
+
+private fun HttpResponse.sentAndReceived() = call.request.headers.pairs() + headers.pairs()
 
 private suspend fun ByteReadChannel.forEachPart(action: suspend (bytes: ByteArray, count: Int) -> Unit) {
     val buffer = ByteArray(8 * 1024)

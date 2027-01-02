@@ -1,9 +1,13 @@
-package io.github.muhrafitriandi.inspectra.network.okhttp
+package io.github.muhrafitriandi.inspectra.okhttp
 
+import io.github.muhrafitriandi.inspectra.Inspectra
+import io.github.muhrafitriandi.inspectra.core.Redaction
 import io.github.muhrafitriandi.inspectra.network.CallRecording
 import io.github.muhrafitriandi.inspectra.network.MockAnswer
 import io.github.muhrafitriandi.inspectra.network.MockFailure
 import io.github.muhrafitriandi.inspectra.network.NetworkTool
+import io.github.muhrafitriandi.inspectra.network.NetworkTools
+import io.github.muhrafitriandi.inspectra.start
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import okhttp3.Headers
@@ -28,15 +32,30 @@ import java.net.HttpURLConnection.HTTP_NO_CONTENT
 import java.util.concurrent.TimeUnit
 
 /**
- * Shows the client's calls in [network], and answers them with its mocks. Call it after the app's own interceptors are added, or
- * what those change in a call won't show.
+ * Shows the client's calls in Inspectra, and starts Inspectra if it isn't running. Call it after the app's own interceptors are
+ * added, or what those change in a call won't show.
  *
  * It sees a call as the app does: one with its redirects, its retries and an `Authenticator`'s second try, and maybe answered by
  * OkHttp's cache. Not for a Ktor client on OkHttp: that has an `inspect` of its own, and both would show each call twice.
+ *
+ * Common secrets such as `Authorization`, `Cookie`, `Set-Cookie`, API keys, tokens and passwords are always masked before
+ * anything is stored.
+ *
+ * @param redact more names to mask, such as "X-Client-Id": in headers, JSON, forms and URLs, without regard to case.
  */
-public fun OkHttpClient.Builder.inspect(network: NetworkTool): OkHttpClient.Builder = addInterceptor(NetworkInterceptor(network))
+@JvmOverloads
+public fun OkHttpClient.Builder.inspect(redact: Set<String> = emptySet()): OkHttpClient.Builder {
+    val redaction = Redaction.Default.withNames(*redact.toTypedArray())
+    return if (Inspectra.start(NetworkTools.all)) inspect(NetworkTools.network, redaction) else this
+}
 
-private class NetworkInterceptor(private val network: NetworkTool) : Interceptor {
+internal fun OkHttpClient.Builder.inspect(network: NetworkTool, redaction: Redaction): OkHttpClient.Builder = // A copy of an inspected client already has it.
+    if (interceptors().any { it is NetworkInterceptor }) this else addInterceptor(NetworkInterceptor(network, redaction))
+
+private class NetworkInterceptor(
+    private val network: NetworkTool,
+    private val redaction: Redaction,
+) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val url = request.url.toString()
@@ -45,7 +64,7 @@ private class NetworkInterceptor(private val network: NetworkTool) : Interceptor
         val mock = if (isLive) null else runBlocking { network.answerTo(request.method, url, body) }
         val ofBody = listOfNotNull(request.body?.contentType()?.let { "Content-Type" to it.toString() })
         val size = request.body.let { if (it == null) 0 else it.contentLength().takeIf { length -> length >= 0 } }
-        val recording = network.record(request.method, url, request.headers.pairs() + ofBody, body, size, isMocked = mock != null)
+        val recording = network.record(request.method, url, request.headers.pairs() + ofBody, body, size, isMocked = mock != null, redaction)
         val start = System.nanoTime()
         try {
             val response = if (mock == null) chain.proceed(request) else chain.answer(mock)
@@ -59,6 +78,7 @@ private class NetworkInterceptor(private val network: NetworkTool) : Interceptor
                     isTimeout -> InterruptedIOException("The call's timeout passed")
                     else -> CancellationException("The app cancelled the call")
                 },
+                request.headers.pairs(),
             )
             throw cause
         }
@@ -113,14 +133,15 @@ private fun Response.recordedBy(recording: CallRecording): Response {
         recording.finished()
         return this
     }
-    return newBuilder().body(RecordedBody(original, recording)).build()
+    return newBuilder().body(RecordedBody(this, original, recording)).build()
 }
 
 private class RecordedBody(
+    response: Response,
     private val original: ResponseBody,
     recording: CallRecording,
 ) : ResponseBody() {
-    private val source = RecordedSource(original.source(), original.contentLength(), recording).buffer()
+    private val source = RecordedSource(response, original.source(), original.contentLength(), recording).buffer()
 
     override fun contentType(): MediaType? = original.contentType()
 
@@ -131,6 +152,7 @@ private class RecordedBody(
 
 /** Reports what the app reads, when it reads it. */
 private class RecordedSource(
+    private val response: Response,
     original: Source,
     private val length: Long,
     private val recording: CallRecording,
@@ -141,7 +163,7 @@ private class RecordedSource(
         val count = try {
             super.read(sink, byteCount)
         } catch (cause: IOException) {
-            recording.failed(cause)
+            recording.failed(cause, response.request.headers.pairs() + response.headers.pairs())
             throw cause
         }
         if (count < 0) {
