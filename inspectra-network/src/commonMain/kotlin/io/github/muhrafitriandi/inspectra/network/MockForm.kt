@@ -173,7 +173,7 @@ internal fun headerLine(line: String, anyValue: Boolean = false): Pair<String, S
 internal fun List<Pair<String, String>>.toHeaderText(): String = joinToString("\n") { (name, value) -> "$name: $value" }
 
 private val Header = Regex("""([!#$%&'*+.^_`|~0-9A-Za-z-]+):[ \t]*([\t -~]*)""")
-private val AnyHeader = Regex("""([^:\s]+):\s*(.*)""", RegexOption.DOT_MATCHES_ALL)
+private val AnyHeader = Regex("""([^:\s]+):\s*([\s\S]*)""")
 private val Token = Regex("""[!#$%&'*+.^_`|~0-9A-Z-]*""")
 
 /** With what they are for. Any other can be typed. */
