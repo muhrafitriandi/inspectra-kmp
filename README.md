@@ -6,6 +6,7 @@ A library that adds an in-app toolbox for developers and testers of Kotlin Multi
 
 - [Add it to an app](docs/SETUP.md)
 - [Plan](docs/PLAN.md): feasibility, architecture, roadmap
+- [Release a version](docs/RELEASE.md)
 - [Decisions](docs/adr/README.md) and their evidence
 
 | Folder | What it is |

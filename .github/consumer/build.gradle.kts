@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.kmp.library)
@@ -15,7 +17,8 @@ kotlin {
     sourceSets {
         // The same code has to compile with both: -Pinspectra.noop=true takes what a release build gets.
         val noop = if (providers.gradleProperty("inspectra.noop").orNull == "true") "-no-op" else ""
-        fun inspectra(name: String) = "io.github.muhrafitriandi.inspectra:inspectra-$name$noop:0.1.0-SNAPSHOT"
+        val version = Properties().apply { file("../../gradle.properties").inputStream().use(::load) }.getProperty("version")
+        fun inspectra(name: String) = "io.github.muhrafitriandi.inspectra:inspectra-$name$noop:$version"
         androidMain.dependencies {
             implementation(inspectra("ktor"))
             implementation(inspectra("okhttp"))

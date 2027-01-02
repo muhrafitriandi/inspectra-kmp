@@ -1,0 +1,66 @@
+# A tag like v0.1.0 publishes that version on Maven Central, which can't be undone. See docs/RELEASE.md.
+# By hand it is a rehearsal: everything is uploaded and checked, but not published.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: release }
+defaults: { run: { shell: bash } }
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - name: The tag is the version in gradle.properties, and its commit is on main
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -n 's/^version=//p' gradle.properties)
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::The tag is $GITHUB_REF_NAME, but gradle.properties says $version"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::This commit isn't on main"; exit 1; }
+
+  checks:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  # Everything from one machine: Maven Central takes one upload for a version.
+  publish:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions: { contents: write }
+    env:
+      ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+      ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+      ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+      ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: The four secrets are there
+        run: |
+          for name in mavenCentralUsername mavenCentralPassword signingInMemoryKey signingInMemoryKeyPassword; do
+            variable=ORG_GRADLE_PROJECT_$name
+            [ -n "${!variable}" ] || { echo "::error::The secret for $name is missing. See docs/RELEASE.md"; exit 1; }
+          done
+      - uses: actions/setup-java@v6
+        with: { distribution: zulu, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v6
+        with: { cache-provider: basic }
+      - run: .github/ci-gradle.sh
+      # Without the configuration cache, which would write the secrets to the disk.
+      - name: Upload for a rehearsal
+        if: github.ref_type != 'tag'
+        run: ./gradlew publishToMavenCentral --no-configuration-cache
+      - name: Publish
+        if: github.ref_type == 'tag'
+        run: ./gradlew publishAndReleaseToMavenCentral --no-configuration-cache
+      - name: GitHub release with notes
+        if: github.ref_type == 'tag'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          [[ "$GITHUB_REF_NAME" == *-* ]] && kind=--prerelease || kind=--latest
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes $kind
