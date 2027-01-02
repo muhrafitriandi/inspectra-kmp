@@ -229,7 +229,7 @@ class MockingUiTest {
 
     @Test
     fun marks_a_mocked_call() = runComposeUiTest {
-        network.record("GET", "https://a.b/users", emptyList(), ByteArray(0), isMocked = true)
+        network.record("GET", "https://a.b/users", emptyList(), ByteArray(0), mock = MockAnswer())
         waitUntil(timeoutMillis = 10_000) { network.calls.value.isNotEmpty() }
         show { network.Content() }
         onNodeWithText("mock").assertIsDisplayed()

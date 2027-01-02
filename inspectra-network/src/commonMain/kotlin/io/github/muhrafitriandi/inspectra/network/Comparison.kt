@@ -311,4 +311,4 @@ internal class Partners(
 private fun NetworkCall.isLike(other: NetworkCall) = method == other.method && endpointOf(address.path) == endpointOf(other.address.path)
 
 /** A saved call that nobody changed, next to the recorded one. */
-private fun NetworkCall.isCopyOf(other: NetworkCall) = copy(id = other.id, isMocked = other.isMocked) == other
+private fun NetworkCall.isCopyOf(other: NetworkCall) = copy(id = other.id, isMocked = other.isMocked, playedFrom = other.playedFrom) == other

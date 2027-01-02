@@ -127,6 +127,7 @@ internal fun NetworkScreen(
             Column(Modifier.fillMaxSize()) {
                 ScreenBar("Network", isFirst = true)
                 tabs()
+                PlayBackNote(workspace)
                 CollectionList(workspace, collections.orEmpty())
             }
         } else {
@@ -201,6 +202,7 @@ private fun CallList(
         if (chosen == null) {
             ListBar(calls, found, recording, workspace, onSelect = { selected = emptyList() })
             tabs()
+            PlayBackNote(workspace)
         } else {
             ToolBackHandler { selected = null }
             SelectionBar(chosen.size, onDone = { selected = null })
@@ -437,7 +439,7 @@ internal fun CallRow(
                     call.duration?.let { Text(durationText(it), color = colors.muted, style = InspectraTheme.small) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (call.isMocked) Tag("mock", Tone.Active)
+                    if (call.isMocked) Tag(if (call.playedFrom == null) "mock" else "played", Tone.Active)
                     tag?.let { Tag(it, Tone.Info) }
                     Text(if (showHost) "$time, ${call.address.host}" else time, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, style = InspectraTheme.small)
                 }

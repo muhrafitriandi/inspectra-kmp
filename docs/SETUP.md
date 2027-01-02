@@ -87,7 +87,7 @@ It shows a call as the app sees it: redirects and an `Authenticator`'s second tr
 
 ## Use it
 
-- **The button** opens the hub, which says what each tool has: "15 calls, 4 with problems". The button itself counts the problems too, and says `MOCK` while a mock is on.
+- **The button** opens the hub, which says what each tool has: "15 calls, 4 with problems". The button itself counts the problems too, and says `MOCK` while a mock is on, or `PLAY` while a collection is played back.
 - **Hide the button** by dragging it to the bottom middle, or in the settings. It comes back after 10 seconds, or when the app is opened again. On Android it can also stay off until you turn it on: hold the app's icon and choose "Inspectra".
 - **Find a call** by its URL, status, headers, bodies or error. `4xx` finds all client errors.
 - **Copy** a value by tapping it, and a whole part with the icon in its title. "Copy as cURL" is in the menu.
@@ -133,6 +133,16 @@ A collection is a named set of calls that stays on the phone, such as the ones o
 "Share" in Mocking writes your mocks to the same kind of file, as a backup or for a teammate. They arrive switched off.
 
 Only what you save is written to the phone. Secrets are masked before that, and it isn't part of a backup.
+
+## Play back a collection
+
+Turn on "Play back" in a collection, or its switch in Mocking, and the app gets the saved answers instead of the server's. So you see a teammate's bug on your own phone, or show the app while the server is down.
+
+- **Mocks go first,** then the collection, then the server. A call that isn't in the collection goes to the server.
+- **Method and path have to be the same.** When several calls fit, the same server, then the same query, then the same body decide, and after that the newest. So save every page of a list that the app loads page by page: otherwise each page gets the answer of the one you have.
+- **An answer with hidden values comes from the server,** and the collection says which ones these are. The app would take `•••` for its real token. "Play back anyway" in the menu of such a call changes that.
+
+It stays on after a restart. The button says `PLAY`, and Network and Mocking show which collection it is, with "Stop" next to it.
 
 ## Compare two calls
 

@@ -35,6 +35,7 @@ internal class Workspace(
     private val redaction: () -> Redaction,
     val onMock: (MockForm) -> Unit,
     val leftOut: LeftOut,
+    val playBack: PlayBack,
 ) {
     /** Of its own: a file can be 20 MB, and the calls of the app must not wait for it. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -177,6 +178,22 @@ internal fun WorkspaceSheets(workspace: Workspace) {
         Sheet("This file can't be imported", onDismiss = { workspace.importProblem = null }) {
             Text(problem, Modifier.fillMaxWidth().padding(top = 8.dp))
             Text("Nothing was changed.", Modifier.padding(top = 8.dp))
+        }
+    }
+}
+
+/** Playing it back ends too. Otherwise the next collection could get its place. */
+@Composable
+internal fun Workspace.rememberDelete(): (CallCollection) -> Unit {
+    val host = LocalToolHost.current
+    return { collection ->
+        val wasPlaying = playBack.isPlaying(collection.id)
+        if (wasPlaying) playBack.play(null)
+        collections.delete(collection.id)?.let { change ->
+            host.message("${collection.name} deleted${if (wasPlaying) ". The server answers again" else ""}") {
+                collections.undo(change)
+                if (wasPlaying && playBack.current.value == null) playBack.play(collection.id)
+            }
         }
     }
 }

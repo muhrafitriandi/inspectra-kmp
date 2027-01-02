@@ -62,6 +62,16 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
     /** What the [NetworkTool] has recorded: to try a mock on, and to make one from. */
     internal var recorded: StateFlow<List<NetworkCall>> = MutableStateFlow(emptyList())
 
+    /** The name of the collection that is played back, which the [NetworkTool] tells. */
+    internal val playing = MutableStateFlow<String?>(null)
+
+    internal fun onPlaying(name: String?) {
+        worker.launch {
+            playing.value = name
+            updateStatus()
+        }
+    }
+
     internal val isStarted: Boolean get() = storage.value != null
 
     override fun start(storage: ToolStorage) {
@@ -143,14 +153,24 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
 
     private fun changed() {
         updateStatus()
-        worker.launch { storage.value?.write(NAME, Format.encodeToString(saved.value.orEmpty())) }
+        worker.launch {
+            storage.value?.write(NAME, Format.encodeToString(saved.value.orEmpty()))
+            // Once more, in order: a collection can start to play at the same moment.
+            updateStatus()
+        }
     }
 
     private fun updateStatus() {
         val mocks = saved.value.orEmpty()
         val on = mocks.count { it.isOn }
-        note.value = if (on > 0) "MOCK" else null
+        val playing = playing.value
+        note.value = when {
+            playing != null -> "PLAY"
+            on > 0 -> "MOCK"
+            else -> null
+        }
         currentStatus.value = when {
+            playing != null -> ToolStatus("Playing back $playing" + if (on > 0) ", ${counted(on, "mock")} on" else "", Tone.Active)
             on > 0 -> ToolStatus("${counted(on, "mock")} on", Tone.Active)
             mocks.isEmpty() -> ToolStatus("No mocks yet")
             else -> ToolStatus("${counted(mocks.size, "mock")}, all off")

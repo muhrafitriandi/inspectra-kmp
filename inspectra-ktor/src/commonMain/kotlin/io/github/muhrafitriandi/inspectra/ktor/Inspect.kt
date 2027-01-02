@@ -74,7 +74,7 @@ internal fun HttpClient.inspect(network: NetworkTool, redaction: Redaction) {
         val body = outgoing.bytes()
         val isLive = context.getCapabilityOrNull(WebSocketCapability) != null || context.getCapabilityOrNull(SSECapability) != null
         val mock = if (isLive) null else network.answerTo(context.method.value, context.url.buildString(), body)
-        val recording = network.record(context, outgoing, body, isMocked = mock != null, redaction)
+        val recording = network.record(context, outgoing, body, mock, redaction)
         context.attributes.put(Recording, recording)
         try {
             if (mock == null) proceed() else answer(mock, this@inspect, recording)
@@ -144,7 +144,7 @@ private fun NetworkTool.record(
     request: HttpRequestBuilder,
     content: OutgoingContent?,
     body: ByteArray?,
-    isMocked: Boolean,
+    mock: MockAnswer?,
     redaction: Redaction,
 ): CallRecording {
     val ofContent = listOfNotNull(
@@ -152,7 +152,7 @@ private fun NetworkTool.record(
         content?.contentLength?.let { HttpHeaders.ContentLength to it.toString() },
     )
     val headers = request.headers.build().pairs() + content?.headers?.pairs().orEmpty() + ofContent
-    return record(request.method.value, request.url.buildString(), headers, body, body?.size?.toLong() ?: content?.contentLength, isMocked, redaction)
+    return record(request.method.value, request.url.buildString(), headers, body, body?.size?.toLong() ?: content?.contentLength, mock, redaction)
 }
 
 private tailrec fun OutgoingContent?.bytes(): ByteArray? = when (this) {

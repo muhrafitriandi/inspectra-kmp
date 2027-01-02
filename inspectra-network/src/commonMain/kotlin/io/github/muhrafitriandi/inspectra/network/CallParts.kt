@@ -35,7 +35,7 @@ internal fun NetworkCall.general(): List<Pair<String, String>> = listOfNotNull(
     (duration?.let(::durationText) ?: if (outcome == Outcome.InProgress) "Still running" else null)?.let { "Took" to it },
     "Sent" to requestBody.sizeText(),
     responseBody?.let { "Received" to it.sizeText() },
-    if (isMocked) "Answered by" to "A mock, not the server" else null,
+    if (isMocked) "Answered by" to "${if (playedFrom == null) "A mock" else "The collection $playedFrom"}, not the server" else null,
 )
 
 /** Not when it comes from a file that doesn't say when the call was made. */

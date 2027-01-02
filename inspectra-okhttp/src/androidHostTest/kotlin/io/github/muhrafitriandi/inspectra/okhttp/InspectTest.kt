@@ -76,6 +76,23 @@ class InspectTest {
         },
     )
 
+    /** As it would have been saved in an earlier run of the app. */
+    private fun startPlayingBack(calls: String) {
+        startMocking("[]")
+        val files = mapOf("play-back" to "1", "collection-1" to """{"format":"inspectra-collection","version":1,"name":"Sprint","calls":[$calls]}""")
+        network.start(
+            object : ToolStorage {
+                override fun names() = files.keys.toList()
+
+                override fun read(name: String) = files[name]
+
+                override fun write(name: String, text: String) = Unit
+
+                override fun delete(name: String) = Unit
+            },
+        )
+    }
+
     @Test
     fun masks_the_usual_headers_and_those_of_the_app_both_ways() {
         server.enqueue(answer("{}").setHeader("x-client-id", "hunter2").setHeader("Set-Cookie", "a=hunter2"))
@@ -270,6 +287,17 @@ class InspectTest {
         assertTrue(call.isMocked)
         assertEquals("""{"mock":1}""", call.responseBody?.text)
         assertNotNull(call.duration)
+    }
+
+    @Test
+    fun a_collection_answers_instead_of_the_server() {
+        startPlayingBack("""{"method":"GET","host":"https://live.example","path":"/json","response":{"status":418,"headers":["X-A: 1"],"body":{"price":1.50}}}""")
+        call("/json").execute().use {
+            assertEquals(418 to "1", it.code to it.header("X-A"))
+            assertEquals("""{"price":1.50}""", it.body!!.string())
+        }
+        assertEquals(0, server.requestCount)
+        assertEquals("Sprint", ended(1).single().playedFrom)
     }
 
     /** Some backends answer with their own. The mock editor allows them, so they must reach the app. */

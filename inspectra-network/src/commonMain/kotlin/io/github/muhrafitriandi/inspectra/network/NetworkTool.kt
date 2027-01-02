@@ -80,10 +80,12 @@ public class NetworkTool internal constructor(
     internal var redaction = Redaction.Default
         private set
 
+    internal val playBack = PlayBack(collections, worker)
     private val leftOut = LeftOut(worker)
 
     override fun start(storage: ToolStorage) {
         collections.start(storage)
+        playBack.start(storage)
         leftOut.start(storage)
     }
 
@@ -98,13 +100,16 @@ public class NetworkTool internal constructor(
         method: String,
         url: String,
         body: ByteArray?,
-    ): MockAnswer? = mocking?.answerTo(method, url, body)
+    ): MockAnswer? {
+        val mocking = mocking?.takeIf { it.isStarted } ?: return null
+        return mocking.answerTo(method, url, body) ?: playBack.answerTo(method, url, body)
+    }
 
     /**
      * Starts the record of one call.
      *
      * @param body null when it can only be read by sending it, such as an upload from a file.
-     * @param isMocked the answer comes from [answerTo].
+     * @param mock from [answerTo], when that answers.
      * @param redaction what to mask in this call. Each client can have names of its own.
      */
     public fun record(
@@ -113,7 +118,7 @@ public class NetworkTool internal constructor(
         headers: List<Pair<String, String>>,
         body: ByteArray?,
         bodySize: Long? = body?.size?.toLong(),
-        isMocked: Boolean = false,
+        mock: MockAnswer? = null,
         redaction: Redaction = Redaction.Default,
     ): CallRecording {
         val masking = Masking(redaction)
@@ -128,7 +133,8 @@ public class NetworkTool internal constructor(
         worker.launch {
             id = ++lastId
             val requestBody = masking.body(maskedHeaders, kept, bodySize, limits.body)
-            val call = NetworkCall(id, method, maskedUrl, startedAt.after(log.value.firstOrNull()?.startedAt), maskedHeaders, requestBody, isMocked = isMocked)
+            val moment = startedAt.after(log.value.firstOrNull()?.startedAt)
+            val call = NetworkCall(id, method, maskedUrl, moment, maskedHeaders, requestBody, isMocked = mock != null, playedFrom = mock?.playedFrom)
             log.value = (listOf(call) + log.value).withinLimits()
         }
         return CallRecording(limits.body, masking) { change ->
@@ -161,11 +167,12 @@ public class NetworkTool internal constructor(
     init {
         mocking?.run {
             recorded = log
+            worker.launch { playBack.current.collect { onPlaying(it?.name) } }
             workspace = workspace { form = it }
         }
     }
 
-    private fun workspace(onMock: (MockForm) -> Unit) = Workspace(collections, log, mocking, { redaction }, onMock, leftOut)
+    private fun workspace(onMock: (MockForm) -> Unit) = Workspace(collections, log, mocking, { redaction }, onMock, leftOut, playBack)
 
     @Composable
     override fun Content() {

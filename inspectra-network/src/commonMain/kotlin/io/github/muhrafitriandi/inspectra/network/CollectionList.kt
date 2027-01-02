@@ -46,6 +46,7 @@ import io.github.muhrafitriandi.inspectra.core.ui.TextAction
 import io.github.muhrafitriandi.inspectra.core.ui.TickChip
 import io.github.muhrafitriandi.inspectra.core.ui.ToolButton
 import io.github.muhrafitriandi.inspectra.core.ui.ToolIcons
+import io.github.muhrafitriandi.inspectra.core.ui.ToolSwitch
 
 @Composable
 internal fun CollectionList(workspace: Workspace, all: List<CallCollection>) = Column(Modifier.fillMaxSize()) {
@@ -80,7 +81,14 @@ internal fun CollectionList(workspace: Workspace, all: List<CallCollection>) = C
 }
 
 @Composable
-internal fun CollectionRow(workspace: Workspace, collection: CallCollection) {
+internal fun CollectionRow(
+    workspace: Workspace,
+    collection: CallCollection,
+    hasSwitch: Boolean = false,
+) {
+    val playing by workspace.playBack.current.collectAsState()
+    val isPlaying = playing?.id == collection.id && workspace.mocking != null
+    val play = workspace.rememberPlay()
     val colors = InspectraTheme.colors
     var isHeld by rememberSaveable { mutableStateOf(false) }
     Column {
@@ -94,7 +102,7 @@ internal fun CollectionRow(workspace: Workspace, collection: CallCollection) {
                     onLongClick = { isHeld = true },
                     onClick = { workspace.open(collection.id) },
                 ).heightIn(min = 62.dp)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(start = 16.dp, end = if (hasSwitch) 12.dp else 16.dp, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -104,8 +112,10 @@ internal fun CollectionRow(workspace: Workspace, collection: CallCollection) {
                 val inside = if (groups.isEmpty()) "" else ": ${groups.joinToString()}"
                 Text("${counted(collection.calls.size, "call")}$inside", color = colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis, style = InspectraTheme.small)
                 if (collection.isCollecting) Text("Collecting while you use the app", color = colors.of(Tone.Good), style = InspectraTheme.label)
+                if (isPlaying) Text("Playing back", color = colors.of(Tone.Active), style = InspectraTheme.label)
             }
             Icon(ToolIcons.Forward, contentDescription = null, Modifier.size(18.dp), colors.muted)
+            if (hasSwitch) ToolSwitch(isPlaying, { play(collection, it) }, "Play back ${collection.name}")
         }
         HorizontalDivider(color = colors.line)
     }
@@ -119,7 +129,7 @@ private fun HoldSheet(
     onDismiss: () -> Unit,
 ) {
     var isEdited by rememberSaveable { mutableStateOf(false) }
-    val changed = workspace.rememberChanged()
+    val delete = workspace.rememberDelete()
     if (isEdited) return EditCollectionSheet(workspace, collection, onDismiss)
     Sheet(collection.name, onDismiss) {
         Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -130,7 +140,7 @@ private fun HoldSheet(
             }, Modifier.fillMaxWidth(), ToolIcons.Share)
             ToolButton("Delete", {
                 onDismiss()
-                changed("${collection.name} deleted", workspace.collections.delete(collection.id))
+                delete(collection)
             }, Modifier.fillMaxWidth(), ToolIcons.Trash)
         }
     }

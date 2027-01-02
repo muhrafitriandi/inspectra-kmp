@@ -2,6 +2,7 @@ package io.github.muhrafitriandi.inspectra.network
 
 import io.github.muhrafitriandi.inspectra.core.ToolStorage
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -31,12 +32,14 @@ internal data class CallCollection(
  * @property call its id is its own in the collection.
  * @property original before someone changed it.
  * @property isHandmade written by someone, and never sent.
+ * @property isPlayedAnyway also when something in the answer is missing, see [whyNotPlayed].
  */
 internal data class SavedCall(
     val call: NetworkCall,
     val group: String = "",
     val original: NetworkCall? = null,
     val isHandmade: Boolean = false,
+    val isPlayedAnyway: Boolean = false,
 ) {
     val id: Long get() = call.id
 }
@@ -63,9 +66,13 @@ internal class Collections(private val worker: CoroutineScope) {
 
     private var storage: ToolStorage? = null
 
+    /** Ends when the collections are read, or can't be. Null before [start]. */
+    var reading: Job? = null
+        private set
+
     fun start(storage: ToolStorage) {
         this.storage = storage
-        worker.launch {
+        reading = worker.launch {
             saved.value = storage.names().filter { it.startsWith(PREFIX) }.mapNotNull { name ->
                 val id = name.removePrefix(PREFIX).toLongOrNull()
                 // One that can't be read must not take the others with it. Its file stays.
@@ -170,7 +177,7 @@ internal fun CallCollection.plus(calls: List<NetworkCall>, group: String = ""): 
 
 internal fun CallCollection.plusSaved(calls: List<SavedCall>): CallCollection {
     val first = (this.calls.maxOfOrNull { it.id } ?: 0) + 1
-    return copy(calls = this.calls + calls.mapIndexed { index, saved -> saved.copy(call = saved.call.copy(id = first + index, isMocked = false)) })
+    return copy(calls = this.calls + calls.mapIndexed { index, saved -> saved.copy(call = saved.call.copy(id = first + index, isMocked = false, playedFrom = null)) })
 }
 
 /** What of [calls] would be new: one example of each kind. */
