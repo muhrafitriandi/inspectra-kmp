@@ -15,7 +15,9 @@ import java.lang.ref.WeakReference
 internal class ButtonAttacher(val application: Application) : Application.ActivityLifecycleCallbacks {
     val store = ButtonStore(application)
     private var resumed: WeakReference<Activity>? = null
-    private var screens = 0
+
+    /** Android destroys some of them only seconds after they were closed. */
+    private val screens = mutableListOf<Activity>()
 
     /** From now on. It can come after the first screen, such as when the app creates its HTTP client late. */
     fun watch(session: Session) {
@@ -26,11 +28,12 @@ internal class ButtonAttacher(val application: Application) : Application.Activi
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
         if (activity is PanelActivity) return
         // Android often keeps the process after the app was swiped away. A rotation creates a screen too, but hands it its state.
-        if (screens++ == 0 && savedInstanceState == null) Inspectra.session?.button?.appOpened()
+        if (savedInstanceState == null && screens.all { it.isFinishing }) Inspectra.session?.button?.appOpened()
+        screens += activity
     }
 
     override fun onActivityDestroyed(activity: Activity) {
-        if (activity !is PanelActivity) screens--
+        screens -= activity
     }
 
     override fun onActivityResumed(activity: Activity) {
