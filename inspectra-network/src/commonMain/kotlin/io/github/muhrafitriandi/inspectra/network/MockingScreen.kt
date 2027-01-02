@@ -59,22 +59,35 @@ import io.github.muhrafitriandi.inspectra.core.ui.ToolSwitch
 internal fun MockingScreen(
     tool: MockingTool,
     form: MockForm?,
+    workspace: Workspace?,
     onForm: (MockForm?) -> Unit,
 ) {
     // Null for the moment that reading takes.
     val mocks = tool.mocks.collectAsState().value ?: return
-    val list = @Composable { MockList(tool, mocks, form?.id, onForm) }
+    // Read here, so that the screen follows when a collection is deleted.
+    val collections = workspace?.collections?.all?.collectAsState()?.value.orEmpty()
+    val opened = workspace?.takeIf { it.isOpen }
+    val list = @Composable { MockList(tool, mocks, form?.id, workspace, collections, onForm) }
     when {
         LocalToolHost.current.isWide -> Row(Modifier.fillMaxSize()) {
             Box(Modifier.width(320.dp).fillMaxHeight()) { list() }
             VerticalDivider(color = InspectraTheme.colors.line)
-            Box(Modifier.weight(1f).fillMaxHeight()) { if (form != null) MockEditor(tool, form, onForm) else EmptyNote("Pick a mock to change it here.") }
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                when {
+                    form != null -> MockEditor(tool, form, onForm)
+                    opened != null -> WorkspaceScreen(opened)
+                    else -> EmptyNote("Pick a mock to change it here.")
+                }
+            }
         }
 
         form != null -> MockEditor(tool, form, onForm)
 
+        opened != null -> WorkspaceScreen(opened)
+
         else -> list()
     }
+    workspace?.let { WorkspaceSheets(it) }
 }
 
 @Composable
@@ -82,6 +95,8 @@ private fun MockList(
     tool: MockingTool,
     mocks: List<Mock>,
     openId: Long?,
+    workspace: Workspace?,
+    collections: List<CallCollection>,
     onForm: (MockForm?) -> Unit,
 ) = Column(Modifier.fillMaxSize()) {
     val host = LocalToolHost.current
@@ -89,35 +104,42 @@ private fun MockList(
     var isNew by rememberSaveable { mutableStateOf(false) }
     var heldId by rememberSaveable { mutableStateOf<Long?>(null) }
     ScreenBar("Mocking", isFirst = true)
-    if (mocks.isEmpty()) {
-        Box(Modifier.weight(1f)) { EmptyNote("No mocks yet. A mock answers a call instead of the server, so you can see what the app does then.") }
-    } else {
-        LazyColumn(Modifier.weight(1f)) {
-            items(mocks, key = { it.id }) { mock ->
-                MockRow(
-                    mock,
-                    hits[mock.id] ?: 0,
-                    isOpen = mock.id == openId,
-                    onOpen = { onForm(MockForm(mock)) },
-                    onHold = { heldId = mock.id },
-                    onSwitch = {
-                        tool.save(mock.copy(isOn = it))
-                        host.message(if (it) "${mock.url} is answered by the mock" else "${mock.url} goes to the server again")
-                    },
-                )
-            }
+    LazyColumn(Modifier.weight(1f)) {
+        if (mocks.isEmpty()) item { EmptyNote("No mocks yet. A mock answers a call instead of the server, so you can see what the app does then.") }
+        items(mocks, key = { it.id }) { mock ->
+            MockRow(
+                mock,
+                hits[mock.id] ?: 0,
+                isOpen = mock.id == openId,
+                onOpen = { onForm(MockForm(mock)) },
+                onHold = { heldId = mock.id },
+                onSwitch = {
+                    tool.save(mock.copy(isOn = it))
+                    host.message(if (it) "${mock.url} is answered by the mock" else "${mock.url} goes to the server again")
+                },
+            )
+        }
+        if (mocks.isNotEmpty()) {
             item {
                 Text(
-                    "If two mocks fit, the upper one answers. Hold one to copy or delete it.",
+                    "If two mocks fit, the upper one answers. Hold one to copy, share or delete it.",
                     Modifier.padding(16.dp),
                     InspectraTheme.colors.muted,
                     style = InspectraTheme.small,
                 )
             }
         }
+        if (workspace != null && collections.isNotEmpty()) {
+            item { GroupTitle("Collections", Modifier.padding(horizontal = 16.dp)) }
+            items(collections, key = { "collection ${it.id}" }) { CollectionRow(workspace, it) }
+        }
     }
     ActionBar {
         BarAction(ToolIcons.Plus, "New mock", { isNew = true })
+        if (workspace != null) {
+            if (mocks.isNotEmpty()) BarAction(ToolIcons.Share, "Share", { workspace.mocksForm = ShareMocksForm(mocks) })
+            BarAction(ToolIcons.File, "Import", { workspace.import(host) })
+        }
         if (mocks.any { it.isOn }) {
             BarAction(ToolIcons.Pause, "All off", {
                 tool.allOff()
@@ -139,6 +161,12 @@ private fun MockList(
                     heldId = null
                     host.message("Copy made, switched off")
                 }, Modifier.fillMaxWidth(), ToolIcons.Copy)
+                if (workspace != null) {
+                    ToolButton("Share", {
+                        heldId = null
+                        workspace.mocksForm = ShareMocksForm(mocks, listOf(mock))
+                    }, Modifier.fillMaxWidth(), ToolIcons.Share)
+                }
                 ToolButton("Delete", {
                     heldId = null
                     if (openId == mock.id) onForm(null)
@@ -247,7 +275,7 @@ internal fun MockEditor(
             item(key = "call") { WhichCall(form, calls) }
             item(key = "answer") { WhatTheAppGets(form) }
             if (form.failure == null) {
-                item(key = "headers") { Headers(form) }
+                item(key = "headers") { HeadersField(form.headers, { form.headers = it }, form.headersNote()) }
                 bodyEditor(form.body, host, form.bodyNote(), onField = { form.field = it })
             }
         }
@@ -295,7 +323,8 @@ private fun WhichCall(form: MockForm, calls: List<NetworkCall>) = Column {
     }
 }
 
-private val MethodOptions = listOf(ComboOption("", "", "Any method")) + Methods.map { (method, use) -> ComboOption(method, use) }
+internal val OneMethod = Methods.map { (method, use) -> ComboOption(method, use) }
+private val MethodOptions = listOf(ComboOption("", "", "Any method")) + OneMethod
 private val StatusOptions = StatusNames.filterKeys { it >= 200 }.map { (status, name) -> ComboOption("$status", name) }
 
 @Composable
@@ -316,10 +345,7 @@ private fun WhatTheAppGets(form: MockForm) = Column {
         NoteText(FieldNote(text), Modifier.padding(top = 4.dp))
     }
     if (form.failure == null) {
-        GroupTitle("Status")
-        val note = form.statusNote()
-        ComboField(form.status, { form.status = it }, "Status", StatusOptions, placeholder = "200", isError = note.isMistake, type = KeyboardType.Number)
-        NoteText(note)
+        StatusField(form.status) { form.status = it }
     }
     GroupTitle("Delay in milliseconds")
     val delay = form.delayNote()
@@ -330,17 +356,28 @@ private fun WhatTheAppGets(form: MockForm) = Column {
     }
 }
 
+@Composable
+internal fun StatusField(status: String, onStatus: (String) -> Unit) = Column {
+    GroupTitle("Status")
+    val note = statusNote(status)
+    ComboField(status, onStatus, "Status", StatusOptions, placeholder = "200", isError = note.isMistake, type = KeyboardType.Number)
+    NoteText(note)
+}
+
 private val Delays = listOf("" to "None", "300" to "300", "1000" to "1,000", "3000" to "3,000", "10000" to "10,000")
 
 @Composable
-private fun Headers(form: MockForm) = Column(Modifier.padding(top = 12.dp)) {
+internal fun HeadersField(
+    headers: String,
+    onHeaders: (String) -> Unit,
+    mistake: FieldNote?,
+) = Column(Modifier.padding(top = 12.dp)) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
-    val mistake = form.headersNote()
-    FoldTitle("Headers, ${form.headers.lines().count { it.isNotBlank() }}", isOpen, { isOpen = !isOpen })
+    FoldTitle("Headers, ${headers.lines().count { it.isNotBlank() }}", isOpen, { isOpen = !isOpen })
     if (isOpen) {
         InputField(
-            form.headers,
-            { form.headers = it },
+            headers,
+            onHeaders,
             "Headers, one a line",
             Modifier.fillMaxWidth(),
             placeholder = "One a line, such as X-Limit: 10",

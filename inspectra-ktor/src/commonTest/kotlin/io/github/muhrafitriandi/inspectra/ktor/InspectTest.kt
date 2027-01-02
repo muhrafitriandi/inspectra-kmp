@@ -163,9 +163,13 @@ class InspectTest {
     /** As they would have been saved in an earlier run of the app. */
     private fun startMocking(mocks: String) = mocking.start(
         object : ToolStorage {
-            override fun read() = mocks
+            override fun names() = emptyList<String>()
 
-            override fun write(text: String) = Unit
+            override fun read(name: String) = mocks
+
+            override fun write(name: String, text: String) = Unit
+
+            override fun delete(name: String) = Unit
         },
     )
 

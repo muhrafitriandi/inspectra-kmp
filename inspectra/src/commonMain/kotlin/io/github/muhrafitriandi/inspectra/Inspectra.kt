@@ -2,6 +2,7 @@ package io.github.muhrafitriandi.inspectra
 
 import io.github.muhrafitriandi.inspectra.core.InspectraTool
 import io.github.muhrafitriandi.inspectra.core.InternalInspectraApi
+import io.github.muhrafitriandi.inspectra.core.PickedFile
 import io.github.muhrafitriandi.inspectra.core.ToolStorage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,6 +50,14 @@ internal class Session(
         tools.mapNotNull { it.status }.latest().map { all -> all.sumOf { it?.problems ?: 0 } },
         ::ButtonState,
     ).distinctUntilChanged()
+
+    /** What waits for the file that someone is picking. Here and not in the panel, which may be created again meanwhile. */
+    var onPicked: ((PickedFile) -> Unit)? = null
+
+    fun picked(file: PickedFile) {
+        onPicked?.invoke(file)
+        onPicked = null
+    }
 
     fun startTools(storage: (toolId: String) -> ToolStorage) {
         tools.forEach { it.start(storage(it.id)) }

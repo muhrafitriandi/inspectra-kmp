@@ -27,6 +27,32 @@ internal class Masking(private val redaction: Redaction) {
         return listOfNotNull(cause::class.simpleName, message).joinToString(": ")
     }
 
+    /** What is kept already, before it goes somewhere else or after it came from there. A text without names stays as it is. */
+    fun again(call: NetworkCall): NetworkCall = call.copy(
+        url = url(call.url),
+        requestHeaders = headers(call.requestHeaders),
+        requestBody = again(call.requestBody),
+        responseHeaders = headers(call.responseHeaders),
+        responseBody = call.responseBody?.let(::again),
+    )
+
+    fun again(mock: Mock): Mock = mock.copy(
+        url = url(mock.url),
+        answer = mock.answer.copy(headers = headers(mock.answer.headers), body = again(mock.answer.body)),
+    )
+
+    private fun again(body: NetworkBody) = body.copy(text = body.text?.let(::again))
+
+    private fun again(text: String): String {
+        val json = if (jsonOrNull(text) == null) null else redaction.json(text)
+        return when {
+            json == jsonOrNull(text)?.toString() -> text
+            json != null -> prettyJson(json) ?: json
+            Form.matches(text) -> redaction.query(text)
+            else -> redaction.urlsIn(text)
+        }
+    }
+
     fun body(
         headers: List<Pair<String, String>>,
         bytes: ByteArray?,
@@ -49,6 +75,10 @@ internal class Masking(private val redaction: Redaction) {
         redaction.json(text)?.let { return NetworkBody(it, size, null) }
         val isJson = type != null && type.endsWith("json")
         return hidden(if (isJson) "Not valid JSON, so it can't be masked" else "${type ?: "Text without a type"} can't be masked, so it isn't shown")
+    }
+
+    private companion object {
+        val Form = Regex("""[^=&\s]+=[^&\s]*(&[^=&\s]+=[^&\s]*)*""")
     }
 
     private fun List<Pair<String, String>>.valueOf(name: String) = firstOrNull { it.first.equals(name, ignoreCase = true) }?.second

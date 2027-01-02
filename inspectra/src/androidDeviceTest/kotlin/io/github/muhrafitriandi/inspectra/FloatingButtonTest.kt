@@ -1,7 +1,9 @@
 package io.github.muhrafitriandi.inspectra
 
 import android.app.Activity
+import android.app.Instrumentation
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ShortcutManager
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -20,6 +22,7 @@ import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import io.github.muhrafitriandi.inspectra.core.PickedFile
 import io.github.muhrafitriandi.inspectra.core.SharedContent
 import io.github.muhrafitriandi.inspectra.core.SharedFile
 import io.github.muhrafitriandi.inspectra.core.ToolStatus
@@ -315,6 +318,41 @@ class FloatingButtonTest {
         File(context.cacheDir, "private").writeText("x")
         val uri = Uri.parse("content://${context.packageName}.inspectra/..%2Fprivate")
         assertThrows(FileNotFoundException::class.java) { context.contentResolver.openInputStream(uri) }
+    }
+
+    /** What another app hands over, as the system does it. */
+    private fun sharedUri(text: String): Uri {
+        val intent = sendIntent(instrumentation.targetContext, SharedContent(listOf(SharedFile("calls.har", text))))
+        return intent.clipData!!.getItemAt(0).uri
+    }
+
+    @Test
+    fun a_picked_file_reaches_the_tool() = on<ComposeActivity> {
+        // Answers instead of the system's screen, which looks different on every version and has no file to pick.
+        val answer = Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(sharedUri("é {}")))
+        val picker = instrumentation.addMonitor(IntentFilter(Intent.ACTION_OPEN_DOCUMENT).apply { addDataType("*/*") }, answer, true)
+        try {
+            find(button).click()
+            find(panel).click()
+            find(By.text("Pick a file")).click()
+            find(By.text("calls.har: é {}"))
+            assertEquals(1, picker.hits)
+        } finally {
+            instrumentation.removeMonitor(picker)
+        }
+        find(By.desc("Close Inspectra")).click()
+    }
+
+    @Test
+    fun a_file_that_is_no_text_or_too_large_says_so() = on<ComposeActivity> {
+        val context = instrumentation.targetContext
+        assertEquals("x", context.read(sharedUri("x")).text)
+        assertNull("too large", context.read(sharedUri("x".repeat(PickedFile.MAX_SIZE + 1))).text)
+        val uri = sharedUri("x")
+        File(sharedFolder(context), "calls.har").writeBytes(byteArrayOf(0x89.toByte(), 0x50, 0xFF.toByte()))
+        assertNull("no text", context.read(uri).text)
+        File(sharedFolder(context), "calls.har").delete()
+        assertNull("gone", context.read(uri).text)
     }
 
     @Test

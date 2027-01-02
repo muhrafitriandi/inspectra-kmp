@@ -37,9 +37,13 @@ class MockingUiTest {
     private fun start(vararg mocks: Mock) {
         mocking.start(
             object : ToolStorage {
-                override fun read() = null
+                override fun names() = emptyList<String>()
 
-                override fun write(text: String) = Unit
+                override fun read(name: String) = null
+
+                override fun write(name: String, text: String) = Unit
+
+                override fun delete(name: String) = Unit
             },
         )
         mocks.reversed().forEach(mocking::save)

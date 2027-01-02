@@ -16,17 +16,32 @@ import platform.Foundation.NSUserDomainMask
 import platform.Foundation.create
 import platform.Foundation.writeToFile
 
-/** A file of its own, which iOS doesn't back up: a text can be too large for the user defaults. */
+/** Files of their own, which iOS doesn't back up: a text can be too large for the user defaults. */
 internal class IosToolStorage(toolId: String) : ToolStorage {
-    private val folder = "${NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, true).first()}/inspectra"
-    private val path = "$folder/$toolId.json"
+    private val files get() = NSFileManager.defaultManager
+    private val root = "${NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, true).first()}/inspectra"
+    private val folder = "$root/$toolId"
 
-    override fun read(): String? = NSString.create(contentsOfFile = path, encoding = NSUTF8StringEncoding, error = null)?.toString()
+    private fun path(name: String) = "$folder/$name$ENDING"
 
-    override fun write(text: String) {
-        NSFileManager.defaultManager.createDirectoryAtPath(folder, withIntermediateDirectories = true, attributes = null, error = null)
+    override fun names(): List<String> = files.contentsOfDirectoryAtPath(folder, error = null).orEmpty().map {
+        "$it"
+    }.filter { it.endsWith(ENDING) }.map { it.removeSuffix(ENDING) }
+
+    override fun read(name: String): String? = NSString.create(contentsOfFile = path(name), encoding = NSUTF8StringEncoding, error = null)?.toString()
+
+    override fun write(name: String, text: String) {
+        files.createDirectoryAtPath(folder, withIntermediateDirectories = true, attributes = null, error = null)
         // For all files in it. Every time, because it costs nothing and someone may have created the folder before.
-        NSURL.fileURLWithPath(folder).setResourceValue(true, forKey = NSURLIsExcludedFromBackupKey, error = null)
-        NSString.create(string = text).writeToFile(path, atomically = true, encoding = NSUTF8StringEncoding, error = null)
+        NSURL.fileURLWithPath(root).setResourceValue(true, forKey = NSURLIsExcludedFromBackupKey, error = null)
+        NSString.create(string = text).writeToFile(path(name), atomically = true, encoding = NSUTF8StringEncoding, error = null)
+    }
+
+    override fun delete(name: String) {
+        files.removeItemAtPath(path(name), error = null)
+    }
+
+    private companion object {
+        const val ENDING = ".json"
     }
 }

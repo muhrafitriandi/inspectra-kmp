@@ -174,6 +174,24 @@ final class FloatingButtonTests: XCTestCase {
         XCTAssertTrue(bubble.waitForExistence(timeout: 20), "button is back")
     }
 
+    /// The same for the screen of the Files app, which the system runs in a process of its own.
+    func testFilePickerOpensAboveThePanel() {
+        launch("swiftui")
+        bubble.tap()
+        XCTAssertTrue(tool.waitForExistence(timeout: 20))
+        tool.tap()
+        app.buttons["Pick a file"].tap()
+        let cancel = app.buttons["Cancel"].firstMatch
+        let up = cancel.waitForExistence(timeout: 30)
+        shoot("ios-pick")
+        if !up { app.debugDescription.split(separator: "\n").forEach { print("TREE \($0)") } }
+        XCTAssertTrue(up, "the files show")
+        cancel.tap()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 10), "closed")
+        panel.tap()
+        XCTAssertTrue(bubble.waitForExistence(timeout: 20), "button is back")
+    }
+
     func testDragToTheBottomHides() {
         launch("swiftui")
         let target = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.92))

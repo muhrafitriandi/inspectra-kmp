@@ -14,4 +14,4 @@ internal fun call(
     id: Long = 1,
 ) = NetworkCall(id, method, url, Instant.fromEpochSeconds(0), headers, body, status, responseHeaders, responseBody, outcome)
 
-internal fun bodyOf(text: String) = NetworkBody(text, text.length.toLong(), null)
+internal fun bodyOf(text: String) = NetworkBody(text, text.encodeToByteArray().size.toLong(), null)

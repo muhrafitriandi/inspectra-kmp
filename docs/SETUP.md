@@ -120,6 +120,20 @@ Passwords and tokens were masked before they were stored, so no file has them. W
 
 **Report a problem** (in the menu of a call) writes a report with what happened, what you expected, the app, the phone and the calls before it, and adds these calls as a collection.
 
+## Keep calls in collections
+
+A collection is a named set of calls that stays on the phone, such as the ones of a sprint or a feature. It is the "Collections" tab of Network, and it shows in Mocking too.
+
+- **Save** an open call, the selected ones, or all that are shown. Of calls with the same path and status, one example is enough unless you want all. `/menu/1` and `/menu/2` count as the same path.
+- **Collect while I use the app** adds each new path and status by itself. One collection at a time can do that.
+- **Edit** a saved call to keep the answer you need, or write one yourself before the backend has it. The original stays, so you can go back to it.
+- **Select** calls to group, copy, mock, share or remove them. Deleting can be undone.
+- **Import** reads a collection or a HAR file, from Inspectra, Proxyman or a browser. You see what is new and decide what happens with calls that you have already. Secrets in it are masked first.
+
+"Share" in Mocking writes your mocks to the same kind of file, as a backup or for a teammate. They arrive switched off.
+
+Only what you save is written to the phone. Secrets are masked before that, and it isn't part of a backup.
+
 ## Check the store build
 
 ```bash

@@ -13,6 +13,7 @@ import io.github.muhrafitriandi.inspectra.core.Redaction
 import io.github.muhrafitriandi.inspectra.core.Tone
 import io.github.muhrafitriandi.inspectra.core.ToolRisk
 import io.github.muhrafitriandi.inspectra.core.ToolStatus
+import io.github.muhrafitriandi.inspectra.core.ToolStorage
 import io.github.muhrafitriandi.inspectra.core.ui.ToolIcons
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -63,9 +64,13 @@ public class NetworkTool internal constructor(
 
     override val status: StateFlow<ToolStatus?> = combine(log, paused, ::statusOf).stateIn(worker, SharingStarted.Eagerly, statusOf(emptyList(), isPaused = false))
 
-    init {
-        mocking?.recorded = log
-    }
+    internal val collections = Collections(worker)
+
+    /** Masks every name that any client of the app told. */
+    internal var redaction = Redaction.Default
+        private set
+
+    override fun start(storage: ToolStorage): Unit = collections.start(storage)
 
     /** In bytes. A larger body is not kept, so an adapter needn't read it. */
     public val bodyLimit: Int get() = limits.body
@@ -97,6 +102,7 @@ public class NetworkTool internal constructor(
         redaction: Redaction = Redaction.Default,
     ): CallRecording {
         val masking = Masking(redaction)
+        this.redaction += redaction
         if (isPaused) return CallRecording(limits.body, masking) {}
         val startedAt = Clock.System.now()
         val kept = body?.takeIf { it.size <= limits.body }?.copyOf() ?: body?.let { ByteArray(0) }
@@ -111,7 +117,12 @@ public class NetworkTool internal constructor(
             log.value = (listOf(call) + log.value).withinLimits()
         }
         return CallRecording(limits.body, masking) { change ->
-            worker.launch { log.value = log.value.map { if (it.id == id) change(it) else it }.withinLimits() }
+            worker.launch {
+                val before = log.value.firstOrNull { it.id == id } ?: return@launch
+                val after = change(before)
+                log.value = log.value.map { if (it.id == id) after else it }.withinLimits()
+                if (before.outcome == Outcome.InProgress && after.outcome != Outcome.InProgress) collections.onEnded(after)
+            }
         }
     }
 
@@ -130,11 +141,16 @@ public class NetworkTool internal constructor(
 
     /** The mock that is being made from a call. */
     private var mockForm by mutableStateOf<MockForm?>(null)
-    private var shareForm by mutableStateOf<ShareForm?>(null)
-    private var report by mutableStateOf<ReportForm?>(null)
+    private val workspace = workspace { mockForm = it }
 
-    /** Most people always share the same way. */
-    private var lastFormat = ShareFormat.Markdown
+    init {
+        mocking?.run {
+            recorded = log
+            workspace = workspace { form = it }
+        }
+    }
+
+    private fun workspace(onMock: (MockForm) -> Unit) = Workspace(collections, log, mocking, { redaction }, onMock)
 
     @Composable
     override fun Content() {
@@ -149,20 +165,8 @@ public class NetworkTool internal constructor(
             },
             onClear = ::clear,
         )
-        // Only when a mock would do something.
-        NetworkScreen(current, recording, mocking?.takeIf { it.isStarted }, mockForm, onForm = { mockForm = it }, { form ->
-            form.choose(form.format ?: lastFormat)
-            shareForm = form
-        }, { call ->
-            report = ReportForm(call, current.dropWhile { it.id != call.id }.drop(1))
-        })
-        shareForm?.let { form ->
-            ShareSheet(form, onDismiss = {
-                if (!form.isPart) lastFormat = form.chosen
-                shareForm = null
-            })
-        }
-        report?.let { ReportSheet(it, onDismiss = { report = null }) }
+        NetworkScreen(current, recording, workspace, mockForm, onForm = { mockForm = it })
+        WorkspaceSheets(workspace)
     }
 
     private fun statusOf(calls: List<NetworkCall>, isPaused: Boolean): ToolStatus {

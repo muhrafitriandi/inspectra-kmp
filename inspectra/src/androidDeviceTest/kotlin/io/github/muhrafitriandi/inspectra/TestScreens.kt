@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.github.muhrafitriandi.inspectra.core.InspectraTool
+import io.github.muhrafitriandi.inspectra.core.LocalToolHost
 import io.github.muhrafitriandi.inspectra.core.ToolRisk
 import io.github.muhrafitriandi.inspectra.core.ToolStatus
 import io.github.muhrafitriandi.inspectra.core.ui.ScreenBar
@@ -76,6 +77,10 @@ internal object TestTool : InspectraTool {
     override fun Content() = Column {
         ScreenBar(title, isFirst = true)
         Text("Tool content")
+        val host = LocalToolHost.current
+        var file by remember { mutableStateOf("") }
+        Button({ host.pickFile { file = "${it.name}: ${it.text}" } }) { Text("Pick a file") }
+        Text(file)
     }
 }
 

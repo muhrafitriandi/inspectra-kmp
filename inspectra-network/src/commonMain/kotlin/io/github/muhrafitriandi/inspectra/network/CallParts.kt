@@ -31,12 +31,15 @@ internal fun NetworkCall.bodyOf(part: CallPart): NetworkBody? = when (part) {
 /** The facts about the call as a whole. */
 internal fun NetworkCall.general(): List<Pair<String, String>> = listOfNotNull(
     "URL" to url,
-    "Started" to localTime(startedAt, "d MMM yyyy, HH:mm:ss.SSS"),
-    "Took" to (duration?.let(::durationText) ?: "Still running"),
+    if (hasTime) "Started" to localTime(startedAt, "d MMM yyyy, HH:mm:ss.SSS") else null,
+    (duration?.let(::durationText) ?: if (outcome == Outcome.InProgress) "Still running" else null)?.let { "Took" to it },
     "Sent" to requestBody.sizeText(),
     responseBody?.let { "Received" to it.sizeText() },
     if (isMocked) "Answered by" to "A mock, not the server" else null,
 )
+
+/** Not when it comes from a file that doesn't say when the call was made. */
+internal val NetworkCall.hasTime: Boolean get() = startedAt.epochSeconds > 0
 
 private fun NetworkBody.sizeText() = when (val size = size) {
     null -> "Size unknown"

@@ -49,5 +49,6 @@ private object TestTool : InspectraTool {
         }) { Text("Simulate") }
         val host = LocalToolHost.current
         Button({ host.share(SharedContent(listOf(SharedFile("inspectra-test.md", "Hello")))) }) { Text("Share a file") }
+        Button({ host.pickFile {} }) { Text("Pick a file") }
     }
 }

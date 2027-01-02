@@ -27,6 +27,9 @@ public class Redaction private constructor(
     /** Also masks values whose name contains one of these parts, such as "account" for `bankAccountNumber`. */
     public fun withNamesContaining(vararg parts: String): Redaction = Redaction(names, this.parts + normalized(parts))
 
+    /** Masks what either of them masks. */
+    public operator fun plus(other: Redaction): Redaction = Redaction(names + other.names, parts + other.parts)
+
     public fun isSensitive(name: String): Boolean {
         val whole = name.normalized()
         // `user[pin]` and `user.pin` are the field `pin`.

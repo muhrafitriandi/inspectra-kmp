@@ -61,6 +61,7 @@ import kotlinx.coroutines.launch
  * The toolbox: the hub, or the tool that is open. Side by side when the window is wide enough.
  *
  * [onShare] opens the system's share sheet.
+ * [onPickFile] opens the system's file picker, and tells the session about the file.
  * [onBack] handles the platform's back gesture while there is something to go back to inside the panel.
  */
 @Composable
@@ -68,11 +69,13 @@ internal fun Panel(
     session: Session,
     onClose: () -> Unit,
     onShare: suspend (SharedContent) -> Unit = {},
+    onPickFile: () -> Unit = {},
     onBack: @Composable (enabled: Boolean, back: () -> Unit) -> Unit = { _, _ -> },
 ) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     val close by rememberUpdatedState(onClose)
     val share by rememberUpdatedState(onShare)
+    val pickFile by rememberUpdatedState(onPickFile)
     val scope = rememberCoroutineScope()
     val host = remember {
         ToolHost(
@@ -80,6 +83,10 @@ internal fun Panel(
             leave = { openId = null },
             onShare = { scope.launch { share(it) } },
             about = listOf("App" to session.app, "Phone" to session.phone),
+            onPickFile = {
+                session.onPicked = it
+                pickFile()
+            },
         )
     }
     BoxWithConstraints {

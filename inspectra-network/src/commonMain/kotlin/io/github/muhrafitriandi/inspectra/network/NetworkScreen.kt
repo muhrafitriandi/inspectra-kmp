@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -71,6 +72,7 @@ import io.github.muhrafitriandi.inspectra.core.ui.TextAction
 import io.github.muhrafitriandi.inspectra.core.ui.Tick
 import io.github.muhrafitriandi.inspectra.core.ui.ToolButton
 import io.github.muhrafitriandi.inspectra.core.ui.ToolIcons
+import io.github.muhrafitriandi.inspectra.core.ui.ToolTabs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.milliseconds
@@ -82,40 +84,86 @@ internal class RecordingActions(
     val onClear: () -> Unit,
 )
 
-/** The list of calls and the one that is open: side by side when there is room. Or the [form] for a mock of a call. */
+/** The list of calls or collections, and the one that is open: side by side when there is room. Or the [form] for a mock of a call. */
 @Composable
 internal fun NetworkScreen(
     calls: List<NetworkCall>,
     recording: RecordingActions,
-    mocking: MockingTool?,
+    workspace: Workspace,
     form: MockForm?,
     onForm: (MockForm?) -> Unit,
-    onShare: (ShareForm) -> Unit,
-    onReport: (NetworkCall) -> Unit,
 ) {
+    var tab by rememberSaveable { mutableStateOf(0) }
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     var filter by rememberSaveable(stateSaver = CallFilter.Saver) { mutableStateOf(CallFilter()) }
     val listState = rememberLazyListState()
-    // Gone when the call is cleared, or makes room for newer ones.
-    val open = calls.firstOrNull { it.id == openId }
+    // Null for the moment that reading takes, and in an app that keeps nothing.
+    val collections by workspace.collections.all.collectAsState()
+    val mocking = workspace.mocking
+    // After everything that has to be remembered meanwhile.
     if (form != null && mocking != null) {
         MockEditor(mocking, form, onForm)
         return
     }
+    val isCollections = tab == 1 && collections != null
+    // Gone when the call is cleared, or makes room for newer ones.
+    val open = calls.firstOrNull { it.id == openId }.takeIf { !isCollections }
+    val hasWorkspace = isCollections && workspace.isOpen
     if (open != null) ToolBackHandler { openId = null }
-    val onMock = mocking?.let { { call: NetworkCall -> onForm(call.toMockForm(it.newId())) } }
-    val list = @Composable { CallList(calls, filter, { filter = it }, recording, mocking, listState, openId, onShare, onOpen = { openId = it.id }) }
-    val details = @Composable { call: NetworkCall -> CallDetails(call, onMock, onShare, onReport) }
+    val tabs = @Composable { if (collections != null) ToolTabs(listOf("Calls", "Collections"), if (isCollections) 1 else 0, { tab = it }) }
+    val list = @Composable {
+        if (isCollections) {
+            Column(Modifier.fillMaxSize()) {
+                ScreenBar("Network", isFirst = true)
+                tabs()
+                CollectionList(workspace, collections.orEmpty())
+            }
+        } else {
+            CallList(calls, filter, { filter = it }, recording, workspace, listState, openId, tabs, onOpen = { openId = it.id })
+        }
+    }
     if (LocalToolHost.current.isWide) {
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.width(320.dp).fillMaxHeight()) { list() }
             VerticalDivider(color = InspectraTheme.colors.line)
-            Box(Modifier.weight(1f).fillMaxHeight()) { if (open != null) details(open) else EmptyNote("Pick a call to see it here.") }
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                when {
+                    hasWorkspace -> WorkspaceScreen(workspace)
+                    open != null -> RecordedCall(open, calls, workspace)
+                    isCollections -> EmptyNote("Pick a collection to see it here.")
+                    else -> EmptyNote("Pick a call to see it here.")
+                }
+            }
         }
+    } else if (hasWorkspace) {
+        WorkspaceScreen(workspace)
     } else if (open != null) {
-        details(open)
+        RecordedCall(open, calls, workspace)
     } else {
         list()
+    }
+}
+
+@Composable
+private fun RecordedCall(
+    call: NetworkCall,
+    calls: List<NetworkCall>,
+    workspace: Workspace,
+) {
+    val collections by workspace.collections.all.collectAsState()
+    val savedIn = remember(collections, call) {
+        collections.orEmpty().filter { all ->
+            all.calls.any { saved -> (saved.original ?: saved.call).let { it.startedAt == call.startedAt && it.url == call.url } }
+        }.map { it.name }
+    }
+    val facts = if (savedIn.isEmpty()) emptyList() else listOf("Saved in" to savedIn.joinToString())
+    val report = MenuAction(ToolIcons.Warning, "Report a problem") { workspace.report = ReportForm(call, calls.dropWhile { it.id != call.id }.drop(1)) }
+    CallDetails(call, workspace, facts, listOf(report)) {
+        BarAction(ToolIcons.Share, "Share", { workspace.share(ShareForm(listOf(call), call.label)) })
+        if (call.outcome != Outcome.InProgress) {
+            if (collections != null) BarAction(ToolIcons.Save, "Save", { workspace.save(listOf(call)) })
+            if (workspace.mocking != null) BarAction(ToolIcons.Mock, "Mock", { workspace.mock(call) })
+        }
     }
 }
 
@@ -125,10 +173,10 @@ private fun CallList(
     filter: CallFilter,
     onFilter: (CallFilter) -> Unit,
     recording: RecordingActions,
-    mocking: MockingTool?,
+    workspace: Workspace,
     listState: LazyListState,
     openId: Long?,
-    onShare: (ShareForm) -> Unit,
+    tabs: @Composable () -> Unit,
     onOpen: (NetworkCall) -> Unit,
 ) {
     // Null while nobody selects.
@@ -137,10 +185,11 @@ private fun CallList(
     Column(Modifier.fillMaxSize()) {
         val chosen = selected
         if (chosen == null) {
-            ListBar(calls, found, recording, onShare, onSelect = { selected = emptyList() })
+            ListBar(calls, found, recording, workspace, onSelect = { selected = emptyList() })
+            tabs()
         } else {
             ToolBackHandler { selected = null }
-            SelectionBar(chosen.size) { selected = null }
+            SelectionBar(chosen.size, onDone = { selected = null })
         }
         if (calls.isEmpty()) {
             EmptyNote("No calls yet. They show up here as the app makes them.")
@@ -168,7 +217,7 @@ private fun CallList(
                 )
             }
         }
-        if (chosen != null) SelectionActions(calls.filter { it.id in chosen }, mocking, onShare, onDone = { selected = null })
+        if (chosen != null) SelectionActions(calls.filter { it.id in chosen }, workspace, onDone = { selected = null })
     }
 }
 
@@ -177,19 +226,20 @@ private fun ListBar(
     calls: List<NetworkCall>,
     found: List<Found>,
     recording: RecordingActions,
-    onShare: (ShareForm) -> Unit,
+    workspace: Workspace,
     onSelect: () -> Unit,
 ) = ScreenBar("Network", isFirst = true) {
     if (recording.isPaused) Text("Paused", color = InspectraTheme.colors.of(Tone.Warning), style = InspectraTheme.label)
     val select = MenuAction(ToolIcons.Select, "Select calls", onSelect)
     if (calls.isNotEmpty()) {
         val title = if (found.size == calls.size) "Share ${if (calls.size == 1) "the call" else "all ${calls.size} calls"}" else "Share the ${found.size} of ${calls.size} shown"
-        val share = MenuAction(ToolIcons.Share, title) { onShare(ShareForm(found.map { it.call }, "Recorded calls")) }
+        val share = MenuAction(ToolIcons.Share, title) { workspace.share(ShareForm(found.map { it.call }, "Recorded calls")) }
         MoreMenu(if (found.isEmpty()) listOf(select) else listOf(share, select), ToolIcons.Share, "Share calls")
     }
     MoreMenu(
         listOfNotNull(
             select.takeIf { calls.isNotEmpty() },
+            MenuAction(ToolIcons.Save, "Save all calls shown") { workspace.save(found.map { it.call }) }.takeIf { found.isNotEmpty() && workspace.collections.all.value != null },
             if (recording.isPaused) MenuAction(ToolIcons.Play, "Record again", recording.onPause) else MenuAction(ToolIcons.Pause, "Pause recording", recording.onPause),
             MenuAction(ToolIcons.Trash, "Clear the calls", recording.onClear),
         ),
@@ -197,16 +247,21 @@ private fun ListBar(
 }
 
 @Composable
-private fun SelectionBar(count: Int, onDone: () -> Unit) = Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+internal fun SelectionBar(
+    count: Int,
+    onDone: () -> Unit,
+    action: @Composable () -> Unit = {},
+) = Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     IconAction(ToolIcons.Close, "Stop selecting", onDone)
     Text(
         if (count == 0) "Select calls" else "$count selected",
-        Modifier.padding(start = 4.dp).semantics {
+        Modifier.weight(1f).padding(start = 4.dp).semantics {
             heading()
             liveRegion = LiveRegionMode.Polite
         },
         style = InspectraTheme.title,
     )
+    action()
 }
 
 /** Ticks everything that the search and the filters let through. What was ticked before stays. */
@@ -237,16 +292,25 @@ private fun AllShown(
 @Composable
 private fun SelectionActions(
     selected: List<NetworkCall>,
-    mocking: MockingTool?,
-    onShare: (ShareForm) -> Unit,
+    workspace: Workspace,
     onDone: () -> Unit,
 ) {
     val host = LocalToolHost.current
 
     fun act(action: () -> Unit): () -> Unit = { if (selected.isEmpty()) host.message("Pick at least one call") else action() }
     ActionBar {
-        BarAction(ToolIcons.Share, "Share", act { onShare(ShareForm(selected, "Selected calls")) })
-        if (mocking != null) {
+        BarAction(ToolIcons.Share, "Share", act { workspace.share(ShareForm(selected, "Selected calls")) })
+        if (workspace.collections.all.value != null) {
+            BarAction(
+                ToolIcons.Save,
+                "Save",
+                act {
+                    workspace.save(selected)
+                    onDone()
+                },
+            )
+        }
+        workspace.mocking?.let { mocking ->
             BarAction(
                 ToolIcons.Mock,
                 "Mock",
@@ -317,6 +381,8 @@ internal fun CallRow(
     isOpen: Boolean,
     inset: Dp = 16.dp,
     isTicked: Boolean? = null,
+    time: String = clockTime(found.call.startedAt),
+    tag: String? = null,
     onHold: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
@@ -346,9 +412,9 @@ internal fun CallRow(
                     Text(pathText(call.address), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     call.duration?.let { Text(durationText(it), color = colors.muted, style = InspectraTheme.small) }
                 }
-                val time = clockTime(call.startedAt)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (call.isMocked) Tag("mock", Tone.Active)
+                    tag?.let { Tag(it, Tone.Info) }
                     Text(if (showHost) "$time, ${call.address.host}" else time, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, style = InspectraTheme.small)
                 }
             }

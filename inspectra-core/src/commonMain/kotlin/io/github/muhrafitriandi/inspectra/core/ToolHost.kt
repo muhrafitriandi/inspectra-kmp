@@ -17,6 +17,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
  * @property close closes the panel.
  * @param leave goes from a tool back to the hub.
  * @param onShare opens the system's share sheet.
+ * @param onPickFile opens the system's file picker.
  * @property about the app and the phone, for a report: names and what they are.
  */
 @InternalInspectraApi
@@ -26,6 +27,7 @@ public class ToolHost(
     private val leave: () -> Unit,
     private val onShare: (SharedContent) -> Unit = {},
     public val about: List<Pair<String, String>> = emptyList(),
+    private val onPickFile: ((PickedFile) -> Unit) -> Unit = {},
 ) {
     /** The window has room for several panes: the hub stands beside the tool, which can show its list and its detail together. */
     public var isWide: Boolean by mutableStateOf(false)
@@ -50,6 +52,12 @@ public class ToolHost(
 
     /** Nothing leaves the phone by itself: the system asks where it should go. */
     public fun share(content: SharedContent): Unit = onShare(content)
+
+    /**
+     * @param onFile not called when the person chose nothing. Must not refer to a screen: Android can create the panel again while
+     * the file picker covers it.
+     */
+    public fun pickFile(onFile: (PickedFile) -> Unit): Unit = onPickFile(onFile)
 
     internal fun clearMessage(shown: Message) {
         if (message === shown) message = null
@@ -101,3 +109,15 @@ public class SharedFile(
     public val name: String,
     public val text: String,
 )
+
+/** @property text null when the file is no text, or larger than [MAX_SIZE]. */
+@InternalInspectraApi
+public class PickedFile(
+    public val name: String,
+    public val text: String?,
+) {
+    public companion object {
+        /** In bytes. */
+        public const val MAX_SIZE: Int = 20_000_000
+    }
+}

@@ -46,6 +46,7 @@ import kotlinx.coroutines.withContext
  * What is about to be shared, and how.
  *
  * @property name of the file, and of the collection.
+ * @property collection when they are saved in one: the file then has its note, labels and groups.
  * @property format to start with. Null for the one that was used last.
  */
 internal class ShareForm(
@@ -53,7 +54,10 @@ internal class ShareForm(
     val name: String,
     val format: ShareFormat? = null,
     parts: Set<CallPart> = CallPart.entries.toSet(),
+    private val collection: CallCollection? = null,
 ) {
+    constructor(collection: CallCollection) : this(collection.calls.map { it.call }, collection.name, ShareFormat.Collection, collection = collection)
+
     /** One part of a call, such as its response body. */
     val isPart: Boolean = parts.size == 1
     var parts by mutableStateOf(parts)
@@ -67,12 +71,18 @@ internal class ShareForm(
     }
 
     /** Runs beside the screen: the bodies of all calls can be many megabytes. */
-    fun output(): ShareOutput {
+    fun output(masking: Masking): ShareOutput {
         val data = PersonalData()
         // A command for a terminal has no answer in it.
         val shared = if (chosen == ShareFormat.Curl) calls.map { it.copy(responseHeaders = emptyList(), responseBody = null) } else calls
-        val clean = shared.map { data.hide(it, hidden) }
-        return ShareOutput(SharedFile("${name.slug()}.${chosen.extension}", chosen.textOf(clean, name, parts)), data.found)
+        // Again, because someone can have typed a secret into a saved call.
+        val clean = shared.map { data.hide(masking.again(it), hidden) }
+        val text = if (chosen == ShareFormat.Collection && collection != null) {
+            CollectionFile.write(collection.copy(calls = collection.calls.zip(clean) { saved, call -> saved.copy(call = call) }))
+        } else {
+            chosen.textOf(clean, name, parts)
+        }
+        return ShareOutput(SharedFile("${name.slug()}.${chosen.extension}", text), data.found)
     }
 }
 
@@ -85,11 +95,15 @@ internal class ShareOutput(
 }
 
 @Composable
-internal fun ShareSheet(form: ShareForm, onDismiss: () -> Unit) {
+internal fun ShareSheet(
+    form: ShareForm,
+    masking: Masking,
+    onDismiss: () -> Unit,
+) {
     val host = LocalToolHost.current
     val copy = rememberCopy()
     // Null while it is being made.
-    val output by produceState<ShareOutput?>(null, form.chosen, form.parts, form.hidden) { value = withContext(Dispatchers.Default) { form.output() } }
+    val output by produceState<ShareOutput?>(null, form.chosen, form.parts, form.hidden) { value = withContext(Dispatchers.Default) { form.output(masking) } }
     val canBeMessage = form.chosen.isMessage && output?.fitsInAMessage == true
     Sheet(
         if (form.calls.size == 1) "Share this call" else "Share ${form.calls.size} calls",
@@ -117,7 +131,7 @@ internal fun ShareSheet(form: ShareForm, onDismiss: () -> Unit) {
         Text("${form.chosen.note}. As .${form.chosen.extension}", Modifier.padding(top = 8.dp), InspectraTheme.colors.muted, style = InspectraTheme.small)
         if (form.chosen.hasParts) Parts(form)
         output?.let {
-            if (it.personal.isNotEmpty()) Personal(form, it.personal)
+            if (it.personal.isNotEmpty()) Personal(form.hidden, { kinds -> form.hidden = kinds }, it.personal)
             Preview(it.file.text)
         }
     }
@@ -149,7 +163,11 @@ private fun Parts(form: ShareForm) {
 }
 
 @Composable
-private fun Personal(form: ShareForm, found: Map<PersonalKind, Set<String>>) {
+internal fun Personal(
+    hidden: Set<PersonalKind>,
+    onHidden: (Set<PersonalKind>) -> Unit,
+    found: Map<PersonalKind, Set<String>>,
+) {
     val colors = InspectraTheme.colors
     Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colors.surface).padding(start = 12.dp, top = 10.dp, end = 4.dp, bottom = 4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -157,14 +175,14 @@ private fun Personal(form: ShareForm, found: Map<PersonalKind, Set<String>>) {
             Text("Looks personal. Hidden unless you show it", style = InspectraTheme.label)
         }
         found.forEach { (kind, values) ->
-            val isHidden = kind in form.hidden
+            val isHidden = kind in hidden
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(kind.title)
                     val more = if (values.size > 1) " and ${values.size - 1} more" else ""
                     Text("${values.first().take(40)}$more", color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, style = InspectraTheme.small)
                 }
-                TextAction(if (isHidden) "Show" else "Hide", { if (isHidden) form.hidden -= kind else form.hidden += kind })
+                TextAction(if (isHidden) "Show" else "Hide", { onHidden(if (isHidden) hidden - kind else hidden + kind) })
             }
         }
     }
@@ -172,7 +190,7 @@ private fun Personal(form: ShareForm, found: Map<PersonalKind, Set<String>>) {
 
 /** The start is enough to see what it is. A text of megabytes would freeze the screen. */
 @Composable
-private fun Preview(text: String) = Text(
+internal fun Preview(text: String) = Text(
     if (text.length <= PREVIEW) text else "${text.take(PREVIEW)}…",
     Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(InspectraTheme.colors.surface).padding(12.dp),
     style = InspectraTheme.code,
@@ -181,7 +199,11 @@ private fun Preview(text: String) = Text(
 private const val PREVIEW = 1_500
 
 @Composable
-internal fun ReportSheet(form: ReportForm, onDismiss: () -> Unit) {
+internal fun ReportSheet(
+    form: ReportForm,
+    masking: Masking,
+    onDismiss: () -> Unit,
+) {
     val host = LocalToolHost.current
     val copy = rememberCopy()
     val scope = rememberCoroutineScope()
@@ -195,7 +217,7 @@ internal fun ReportSheet(form: ReportForm, onDismiss: () -> Unit) {
                 scope.launch {
                     val collection = withContext(Dispatchers.Default) {
                         val data = PersonalData()
-                        CollectionFile.write(name, (listOf(form.call) + earlier).map { data.hide(it, PersonalKind.entries.toSet()) })
+                        CollectionFile.write(name, (listOf(form.call) + earlier).map { data.hide(masking.again(it), PersonalKind.entries.toSet()) })
                     }
                     host.share(SharedContent(listOf(SharedFile("${name.slug()}.md", text), SharedFile("${name.slug()}.${CollectionFile.EXTENSION}", collection))))
                     onDismiss()
