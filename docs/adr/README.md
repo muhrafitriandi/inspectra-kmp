@@ -12,6 +12,6 @@ Records 0001 to 0004 answer the questions of Phase 0. All its proofs passed toge
 | [0006](0006-network-inspector.md) | How does the network inspector record calls? | In Ktor's pipelines, masked before it is stored |
 | [0007](0007-mocking.md) | How do mocks work? | They answer in the adapters, are saved on the device, and show on the button |
 | [0008](0008-simple-integration.md) | How does an app add Inspectra? | One dependency for debug, a no-op for release, and one `inspect()` |
-| [0009](0009-maven-central.md) | How do apps get it? | From Maven Central; a tag publishes a version |
+| [0009](0009-maven-central.md) | How do apps get it? | From Maven Central, published by the Release workflow |
 
 Nothing ran on a real device yet: [the checklist](../IPHONE-CHECK.md). The throwaway code of Phase 0 is in the history, under [`spikes/` at `d3a5e6c`](https://github.com/muhrafitriandi/inspectra-kmp/tree/d3a5e6c/spikes).

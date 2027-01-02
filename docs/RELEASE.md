@@ -53,23 +53,21 @@ In this repository: [Settings → Secrets and variables → Actions](https://git
 
 ### 4. Rehearsal
 
-Run the **Release** workflow by hand on `main` (Actions tab). It uploads everything and publishes nothing. Then open [Deployments](https://central.sonatype.com/publishing/deployments): the upload should say validated. Choose **Drop**, or the same version can't be uploaded again by the release.
+Run the **Release** workflow on `main` (Actions tab), without ticking **publish**. It uploads everything and publishes nothing. Then open [Deployments](https://central.sonatype.com/publishing/deployments): the upload should say validated. Choose **Drop**, or the same version can't be uploaded again by the release.
 
 ## Each release
 
 1. Set `version` in `gradle.properties` and merge that.
 2. Run the **iOS** workflow on `main`.
-3. Tag the merged commit with the same number:
+3. Run the **Release** workflow on `main` with **publish** ticked, or:
 
    ```bash
-   git tag v0.1.0-alpha01 origin/main
+   gh workflow run release.yml --ref main -f publish=true
    ```
 
-   ```bash
-   git push origin v0.1.0-alpha01
-   ```
+The workflow runs every check of a pull request, publishes, and creates the tag and a GitHub release with notes. After that it takes up to half an hour until apps can download it. It refuses a branch other than `main`, and a version that has a tag already.
 
-The **Release** workflow checks that the tag fits the version and is on `main`, runs every check of a pull request, publishes, and creates a GitHub release with notes. After that it takes up to half an hour until apps can download it.
+Pushing a tag such as `v0.1.0` on `main` does the same. The tag must fit the version.
 
 If the Publish step fails, look at [Deployments](https://central.sonatype.com/publishing/deployments). An upload that failed there isn't public: drop it, fix the cause, and run the failed job again.
 
