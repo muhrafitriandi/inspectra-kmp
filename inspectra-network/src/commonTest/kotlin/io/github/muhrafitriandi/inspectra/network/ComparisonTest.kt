@@ -25,7 +25,7 @@ class ComparisonTest {
     @Test
     fun finds_what_was_added_removed_and_changed() {
         val comparison = bodies("""{"a":1,"b":{"c":"x","d":null},"e":[1,2]}""", """{"b":{"c":"y","d":null,"f":null},"a":1,"e":[2,1]}""")
-        assertEquals(listOf("~ b › c: \"x\" → \"y\"", "+ b › f: nothing → null", "~ e: [1,2] → [2,1]"), comparison.text(), "the order of fields says nothing")
+        assertEquals(listOf("~ b › c: \"x\" → \"y\"", "+ b › f: nothing → null", "~ e: [1, 2] → [2, 1]"), comparison.text(), "the order of fields says nothing")
         assertEquals(emptyList(), bodies("""{"a":1}""", """{ "a": 1 }""").differences)
     }
 
@@ -34,7 +34,7 @@ class ComparisonTest {
         val before = """{"items":[{"item_id":1,"price":18000},{"item_id":2,"price":5}]}"""
         val new = """{"items":[{"item_id":3,"price":1},{"item_id":1,"price":19500},{"item_id":2,"price":5}]}"""
         val comparison = bodies(before, new)
-        assertEquals(listOf("~ items › item_id 1 › price: 18000 → 19500", "+ items › item_id 3: nothing → {\"item_id\":3,\"price\":1}"), comparison.text())
+        assertEquals(listOf("~ items › item_id 1 › price: 18000 → 19500", "+ items › item_id 3: nothing → { \"item_id\": 3, \"price\": 1 }"), comparison.text())
         val price = comparison.differences.first()
         assertEquals(Triple("items[].price", "items[0].price", "items[1].price"), Triple(price.pattern, price.paths.first, price.paths.second))
         assertEquals("+1500", price.note)
@@ -47,10 +47,10 @@ class ComparisonTest {
     fun without_a_key_the_place_decides() {
         // The same id twice is no key.
         assertEquals(
-            listOf("~ 2. › n: 2 → 3", "+ 3.: nothing → {\"id\":1}"),
+            listOf("~ 2. › n: 2 → 3", "+ 3.: nothing → { \"id\": 1 }"),
             bodies("""[{"id":1,"n":1},{"id":1,"n":2}]""", """[{"id":1,"n":1},{"id":1,"n":3},{"id":1}]""").text(),
         )
-        assertEquals(listOf("~ 1.: {\"id\":null} → 5"), bodies("""[{"id":null}]""", """[5]""").text())
+        assertEquals(listOf("~ 1.: { \"id\": null } → 5"), bodies("""[{"id":null}]""", """[5]""").text())
     }
 
     @Test

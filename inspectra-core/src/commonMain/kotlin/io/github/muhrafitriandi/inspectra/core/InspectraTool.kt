@@ -39,6 +39,10 @@ public interface InspectraTool {
     @Composable
     public fun Content()
 
+    /** On top of the hub while the tool changes all of the app at once. Draws nothing when there is nothing to say. */
+    @Composable
+    public fun Banner() {}
+
     /** Forgets what the tool has recorded, on the main thread. What someone made or saved stays. */
     public fun clear() {}
 }

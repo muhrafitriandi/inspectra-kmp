@@ -37,7 +37,7 @@ class DetailRowsTest {
     @Test
     fun a_group_closes_in_its_own_body_only() {
         val both = call.copy(responseBody = call.requestBody)
-        val rows = both.detailRows(DetailView(closed = setOf("RequestBody /item"))).filterIsInstance<DetailRow.Tree>()
+        val rows = both.detailRows(DetailView(groups = setOf("RequestBody /item"))).filterIsInstance<DetailRow.Tree>()
         assertEquals(listOf("/item"), rows.filter { it.part == CallPart.RequestBody }.map { it.row.path })
         assertEquals(listOf("/item", "/item/id"), rows.filter { it.part == CallPart.ResponseBody }.map { it.row.path })
     }

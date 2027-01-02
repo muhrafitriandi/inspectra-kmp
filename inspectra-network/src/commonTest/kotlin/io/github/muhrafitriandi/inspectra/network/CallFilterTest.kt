@@ -46,6 +46,7 @@ class CallFilterTest {
     fun says_where_else_it_found_the_text() {
         fun place(query: String) = find(query).single().run { call.id to place }
         assertEquals(1L to null, place("users"))
+        assertEquals("address", CallFilter("page=7").find(listOf(call(url = "https://a.b/menu?page=7"))).single().place, "the row leaves it out")
         assertEquals(2L to "sent body", place("kopi SUSU"))
         assertEquals(2L to "received body", place("habis"))
         assertEquals(2L to "sent headers", place("x-shop: jak"))
@@ -73,7 +74,7 @@ class CallFilterTest {
     @Test
     fun the_status_menu_offers_what_is_there() {
         val options = statusOptions(calls + call(status = 201) + call(status = 200) + call(status = null, outcome = Outcome.InProgress))
-        assertEquals(listOf("2xx 3", "200 2", "201 1", "4xx 1", "404 1", "Failed 1"), options.map { "${it.key} ${it.count}" })
+        assertEquals(listOf("2xx 3", "200 2", "201 1", "4xx 1", "404 1", "Failed, no answer 1", "Still running 1"), options.map { "${it.key} ${it.count}" })
         assertEquals(listOf("GET 2", "POST 1"), methodOptions(calls).map { "${it.key} ${it.count}" })
     }
 }

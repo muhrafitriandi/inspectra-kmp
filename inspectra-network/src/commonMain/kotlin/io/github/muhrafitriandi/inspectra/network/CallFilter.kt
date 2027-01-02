@@ -7,7 +7,7 @@ import androidx.compose.runtime.saveable.listSaver
  * Which calls the list shows.
  *
  * @property methods empty for all.
- * @property statuses empty for all. `200`, a whole family such as `4xx`, or [FAILED].
+ * @property statuses empty for all. `200`, a whole family such as `4xx`, or one of the words below.
  */
 internal data class CallFilter(
     val query: String = "",
@@ -32,7 +32,9 @@ internal data class CallFilter(
 
     companion object {
         /** No answer came. */
-        const val FAILED = "Failed"
+        const val FAILED = "Failed, no answer"
+        const val RUNNING = "Still running"
+        const val MOCKED = "Mocked"
 
         val Saver: Saver<CallFilter, Any> = listSaver(
             save = { listOf(it.query, it.methods.toList(), it.statuses.toList()) },
@@ -46,12 +48,13 @@ internal data class CallFilter(
 
 private fun Set<String>.toggled(item: String) = if (item in this) this - item else this + item
 
-/** The filters that this call belongs to: its status and its family. None while it runs. */
+/** The filters that this call belongs to, such as its status and its family. */
 internal fun NetworkCall.statusKeys(): List<String> = when {
     outcome is Outcome.Failed -> listOf(CallFilter.FAILED)
+    outcome == Outcome.InProgress -> listOf(CallFilter.RUNNING)
     status != null -> listOf("$status", "${status / 100}xx")
     else -> emptyList()
-}
+} + if (isMocked) listOf(CallFilter.MOCKED) else emptyList()
 
 /**
  * A call that fits the search.
@@ -66,20 +69,27 @@ internal data class Found(
 )
 
 private fun NetworkCall.find(query: String): Found? {
-    val line = listOfNotNull(method, url, code, codeName).joinToString(" ")
     val keys = statusKeys()
+
     // Words can stand in any order here: "post orders 500".
-    if (query.split(' ').all { word -> line.contains(word, ignoreCase = true) || keys.any { it.equals(word, ignoreCase = true) } }) return Found(this)
+    fun fits(address: String): Boolean {
+        val line = listOfNotNull(method, address, code, codeName).joinToString(" ")
+        return query.split(' ').all { word -> line.contains(word, ignoreCase = true) || keys.any { it.equals(word, ignoreCase = true) } }
+    }
+    // The row leaves out the query parameters.
+    if (fits(url.substringBefore('?'))) return Found(this)
+
     fun lines(headers: List<Pair<String, String>>) = headers.joinToString("\n") { (name, value) -> "$name: $value" }
     val places = sequence {
-        yield("error" to (outcome as? Outcome.Failed)?.reason)
-        yield("received body" to responseBody?.text)
+        yield("address" to url)
         yield("sent body" to requestBody.text)
-        yield("received headers" to lines(responseHeaders))
+        yield("received body" to responseBody?.text)
+        yield("error" to (outcome as? Outcome.Failed)?.reason)
         yield("sent headers" to lines(requestHeaders))
+        yield("received headers" to lines(responseHeaders))
     }
     return places.firstNotNullOfOrNull { (place, text) ->
         val at = text?.indexOf(query, ignoreCase = true) ?: -1
-        if (at < 0) null else Found(this, place, text!!.substring(maxOf(0, at - 18), minOf(text.length, at + query.length + 60)).replace('\n', ' '))
-    }
+        if (at < 0) null else Found(this, place, text!!.substring(maxOf(0, at - 14), minOf(text.length, at + query.length + 60)).replace('\n', ' '))
+    } ?: if (fits(url)) Found(this) else null
 }

@@ -13,7 +13,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -86,7 +85,7 @@ class CollectionsUiTest {
         onNodeWithText("Save all calls shown").performClick()
         onNode(field("Name of the collection")).performTextReplacement("Sprint 10")
         onNode(field("Group")).performScrollTo().performTextReplacement("Checkout")
-        onNodeWithText("3 picked, 2 saved").assertExists()
+        onNodeWithText("3 selected, 2 saved").assertExists()
         onNodeWithText("Save").performClick()
         waitFor("2 calls saved in Sprint 10")
         onNodeWithText("Collections").performClick()
@@ -102,6 +101,9 @@ class CollectionsUiTest {
         onNodeWithText("Calls").performClick()
         onNodeWithText("/orders").performClick()
         waitFor("Saved in")
+        // The group in which the same endpoint is already.
+        onNodeWithText("Save").performClick()
+        onNode(field("Group") and hasText("Checkout")).assertExists()
     }
 
     @Test
@@ -138,7 +140,7 @@ class CollectionsUiTest {
         waitFor("Not saved")
         onNodeWithText("Undo").performClick()
         onNode(field("Address")).assertExists()
-        onNodeWithText("Add").performClick()
+        onNodeWithText("Add to Sprint 10").performClick()
         waitFor("Written by hand")
         assertEquals("https://a.b/favorites", collections.single().calls.last().call.url)
     }
@@ -192,7 +194,7 @@ class CollectionsUiTest {
         assertEquals(listOf("Sprint 10", "For the release", listOf("Menu"), listOf("Home")), listOf(sent.name, sent.note, sent.labels, sent.groups))
         waitForIdle()
         hold("Sprint 10")
-        onNodeWithText("Delete").performClick()
+        onNodeWithText("Delete collection").performClick()
         waitFor("No collections yet")
         onNodeWithText("Undo").performClick()
         waitFor("1 call")
@@ -208,7 +210,7 @@ class CollectionsUiTest {
         onNodeWithText("Import").performClick()
         waitFor("Import 1 call and 1 mock")
         onNodeWithText("Add to Sprint 10").performClick()
-        waitFor("Different")
+        waitFor("Differs")
         // Nothing of mine is touched unless someone wants it.
         onNodeWithText("Import 1 mock").assertExists()
         onNodeWithText("Take the file's").performClick()
@@ -238,14 +240,14 @@ class CollectionsUiTest {
         waitFor("/login")
         onNodeWithText("Share").performClick()
         waitFor("Email address")
-        onAllNodes(hasText("Share")).onLast().performClick()
+        onNodeWithText("Share the file").performClick()
         waitUntil { shared.isNotEmpty() }
         val text = shared.single().files.single().text
         assertTrue("abc" !in text && "ana@b.c" !in text, text)
         file = PickedFile("mocks.inspectra.json", text)
         waitForIdle()
         onNodeWithText("Import").performClick()
-        waitFor("Different")
+        waitFor("Differs")
         onNodeWithText("You have it all").assertIsNotEnabled()
         onNodeWithText("Keep both").performClick()
         onNodeWithText("Import 1 mock").performClick()
@@ -304,7 +306,7 @@ class CollectionsUiTest {
         waitFor("Play back a collection")
         onNode(isToggleable() and hasContentDescription("Play back Sprint 10")).performClick()
         waitFor("The button shows PLAY")
-        waitFor("1 call answered by it")
+        waitFor("1 call is answered from the file")
         waitUntil { mocking.buttonNote.value == "PLAY" }
         onNodeWithText("Stop").performClick()
         waitUntil { mocking.buttonNote.value == null }
@@ -342,7 +344,7 @@ class CollectionsUiTest {
         waitFor("Playing back Sprint 10")
         onNodeWithText("Hold a collection", substring = true).assertExists()
         onAllNodes(hasText("Sprint 10") and hasClickAction()).onFirst().performTouchInput { longClick() }
-        onNodeWithText("Delete").performClick()
+        onNodeWithText("Delete collection").performClick()
         waitFor("The server answers again")
         waitUntil { network.playBack.current.value == null }
         network.collections.add(CallCollection(0, "Another one"))

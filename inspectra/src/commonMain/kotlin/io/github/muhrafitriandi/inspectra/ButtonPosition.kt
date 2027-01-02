@@ -11,7 +11,7 @@ internal data class ButtonArea(
 /** Where the button is, whatever the screen's size: on which side, and how far down (0 to 1). */
 internal data class ButtonPosition(
     val onRight: Boolean = true,
-    val fraction: Float = 0.7f,
+    val fraction: Float = 0.52f,
 ) {
     fun x(area: ButtonArea, size: Float): Float = if (onRight) area.right - size else area.left
 

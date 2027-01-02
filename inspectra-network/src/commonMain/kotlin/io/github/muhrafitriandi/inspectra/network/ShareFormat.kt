@@ -19,8 +19,8 @@ internal enum class ShareFormat(
     val extension: String,
     val isMessage: Boolean = false,
 ) {
-    Markdown("Markdown", "To read", "For GitHub, Jira or a chat", "md", isMessage = true),
-    Text("Plain text", "To read", "Readable anywhere", "txt", isMessage = true),
+    Markdown("Markdown", "To read", "For GitHub, Slack or Jira", "md", isMessage = true),
+    Text("Text", "To read", "Readable anywhere", "txt", isMessage = true),
     Curl("cURL", "To run again", "For a terminal. Fill in the hidden values first", "sh", isMessage = true),
     Collection("Collection", "To open in a tool", "For Inspectra", CollectionFile.EXTENSION),
     Har("HAR", "To open in a tool", "Opens in Proxyman, Charles and the developer tools of browsers", "har"),

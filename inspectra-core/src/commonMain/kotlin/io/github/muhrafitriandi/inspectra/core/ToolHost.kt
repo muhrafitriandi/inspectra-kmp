@@ -1,5 +1,6 @@
 package io.github.muhrafitriandi.inspectra.core
 
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
@@ -10,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.layout.LayoutCoordinates
 
 /**
  * What the panel offers to the screens inside it.
@@ -33,7 +35,10 @@ public class ToolHost(
     public var isWide: Boolean by mutableStateOf(false)
 
     private val backHandlers = mutableStateListOf<() -> Unit>()
-    internal val layers = mutableStateListOf<@Composable () -> Unit>()
+    internal val layers = mutableStateListOf<Layer>()
+
+    /** Of the whole panel, without the edges of the screen. */
+    internal var frame: LayoutCoordinates? = null
     internal var message by mutableStateOf<Message?>(null)
         private set
 
@@ -69,6 +74,14 @@ public class ToolHost(
 
     internal fun offBack(handler: () -> Unit) {
         backHandlers -= handler
+    }
+
+    /** What lies over the panel, such as a sheet. It stays for the moment that it takes to leave. */
+    internal class Layer(
+        val onDismiss: () -> Unit,
+        val content: @Composable BoxScope.(shown: () -> Float) -> Unit,
+    ) {
+        var isLeaving by mutableStateOf(false)
     }
 
     internal class Message(

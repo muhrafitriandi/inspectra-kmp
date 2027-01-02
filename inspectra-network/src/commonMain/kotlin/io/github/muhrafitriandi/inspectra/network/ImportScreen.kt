@@ -1,8 +1,8 @@
 package io.github.muhrafitriandi.inspectra.network
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,28 +12,32 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.muhrafitriandi.inspectra.core.LocalToolHost
 import io.github.muhrafitriandi.inspectra.core.Tone
 import io.github.muhrafitriandi.inspectra.core.ToolBackHandler
-import io.github.muhrafitriandi.inspectra.core.ui.ChoiceChip
 import io.github.muhrafitriandi.inspectra.core.ui.ChoiceRow
+import io.github.muhrafitriandi.inspectra.core.ui.FormBar
 import io.github.muhrafitriandi.inspectra.core.ui.GroupTitle
 import io.github.muhrafitriandi.inspectra.core.ui.InspectraTheme
 import io.github.muhrafitriandi.inspectra.core.ui.ScreenBar
+import io.github.muhrafitriandi.inspectra.core.ui.Segments
 import io.github.muhrafitriandi.inspectra.core.ui.SwitchRow
-import io.github.muhrafitriandi.inspectra.core.ui.ToolButton
 import io.github.muhrafitriandi.inspectra.core.ui.ToolIcons
 
 /** What is in a file, and where it should go. Nothing is taken before someone says so. */
@@ -76,102 +80,119 @@ internal fun ImportScreen(workspace: Workspace, form: ImportForm) {
     ToolBackHandler(::leave)
     Column(Modifier.fillMaxSize()) {
         ScreenBar("Import")
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item { FileHead(file) }
             if (calls.isNotEmpty()) {
                 item {
-                    GroupTitle("Where should the calls go?")
-                    ChoiceRow("New collection", target == null, { form.targetId = null }, workspace.collections.freeName(file.collection.name))
-                    collections.orEmpty().forEach { ChoiceRow("Add to ${it.name}", it.id == form.targetId, { form.targetId = it.id }, "Only what it doesn't have yet") }
+                    Title("Where should it go?")
+                    Column(Modifier.padding(horizontal = 12.dp)) {
+                        val all = if (calls.size == 1) "its one call" else "all ${calls.size} calls"
+                        ChoiceRow("New collection", target == null, { form.targetId = null }, "${workspace.collections.freeName(file.collection.name)}, $all")
+                        collections.orEmpty().forEach { ChoiceRow("Add to ${it.name}", it.id == form.targetId, { form.targetId = it.id }, "Only what it doesn't have yet") }
+                    }
                 }
             }
-            val different = (callMatches + mockMatches).count { it == Match.Different }
-            if (different > 0) item { Conflicts(form, different) }
-            if (calls.isNotEmpty()) item { GroupTitle(counted(calls.size, "call")) }
-            itemsIndexed(calls) { index, saved ->
-                EntryRow(
-                    "${saved.call.method} ${saved.call.address.path}",
-                    saved.call.code,
-                    saved.call.tone,
-                    callMatches[index].takeIf {
-                        target !=
-                            null
-                    },
-                )
+            val different = callMatches.count { it == Match.Different }
+            val differentMocks = mockMatches.count { it == Match.Different }
+            if (different + differentMocks > 0) {
+                item {
+                    val what = listOfNotNull(counted(different, "call").takeIf { different > 0 }, counted(differentMocks, "mock").takeIf { differentMocks > 0 })
+                    Title("${what.inWords()} ${if (different + differentMocks == 1) "is" else "are"} in both, with a different answer")
+                    Segments(Conflict.entries.map { it.title }, form.conflict.ordinal, { form.conflict = Conflict.entries[it] }, Modifier.padding(horizontal = 16.dp))
+                }
             }
             if (file.mocks.isNotEmpty()) {
                 item {
-                    GroupTitle(counted(file.mocks.size, "mock"))
-                    if (mocking == null) Text("Mocking isn't available in this app, so they stay out.", color = InspectraTheme.colors.muted, style = InspectraTheme.small)
+                    val inset = Modifier.padding(horizontal = 16.dp)
+                    if (mocking ==
+                        null
+                    ) {
+                        Text(
+                            "Mocking isn't available in this app, so the mocks stay out.",
+                            inset.padding(top = 12.dp),
+                            InspectraTheme.colors.muted,
+                            style = InspectraTheme.note,
+                        )
+                    }
                     if (mocking != null && file.mocks.any { it.isOn }) {
                         SwitchRow(
                             "Switch them on like in the file",
                             "Otherwise they come in switched off, and the app keeps talking to its server",
                             form.turnsOn,
                             { form.turnsOn = it },
+                            inset,
                         )
                     }
                 }
             }
-            itemsIndexed(file.mocks) { index, mock ->
-                val tone = if (mock.answer.failure != null) Tone.Bad else toneOf(mock.answer.status)
-                EntryRow("${mock.method ?: "Any"} ${mock.url}", mock.answer.summary(), tone, mockMatches[index])
+            if (calls.isNotEmpty()) item { Title(if (file.mocks.isEmpty()) "In this file" else counted(calls.size, "call")) }
+            itemsIndexed(calls) { index, saved ->
+                val call = saved.call
+                val name = buildAnnotatedString {
+                    append("${call.method} ")
+                    append(pathText(call.address))
+                }
+                EntryRow(name, null, callMatches[index].takeIf { target != null }, call.code, call.tone)
             }
+            if (file.mocks.isNotEmpty()) item { Title(if (calls.isEmpty()) "In this file" else counted(file.mocks.size, "mock")) }
+            itemsIndexed(file.mocks) { index, mock -> EntryRow(AnnotatedString("${mock.method ?: "Any method"} ${mock.url}"), mock.answer.summary(), mockMatches[index]) }
         }
-        HorizontalDivider(color = InspectraTheme.colors.line)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ToolButton("Cancel", ::leave, Modifier.weight(1f))
-            val what = listOfNotNull(counted(newCalls, "call").takeIf { newCalls > 0 }, counted(newMocks, "mock").takeIf { newMocks > 0 })
-            ToolButton(if (what.isEmpty()) "You have it all" else "Import ${what.joinToString(" and ")}", ::take, Modifier.weight(1.6f), isMain = true, isOn = what.isNotEmpty())
-        }
+        val what = listOfNotNull(counted(newCalls, "call").takeIf { newCalls > 0 }, counted(newMocks, "mock").takeIf { newMocks > 0 })
+        FormBar(if (what.isEmpty()) "You have it all" else "Import ${what.joinToString(" and ")}", ::leave, ::take, isOn = what.isNotEmpty())
     }
 }
+
+@Composable
+private fun Title(text: String) = GroupTitle(text, Modifier.padding(horizontal = 16.dp))
 
 private val NoMocks = kotlinx.coroutines.flow.MutableStateFlow<List<Mock>?>(null)
 
 @Composable
-private fun FileHead(file: ImportFile) = Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun FileHead(file: ImportFile) = Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
     val colors = InspectraTheme.colors
-    Icon(ToolIcons.File, contentDescription = null, Modifier.size(20.dp), colors.muted)
-    Column {
-        Text(file.name, style = InspectraTheme.strong)
-        if (file.collection.note.isNotEmpty()) Text(file.collection.note)
-        val hidden = if (file.hidden == 1) "1 value looked secret and is hidden now" else "${file.hidden} values looked secret and are hidden now"
-        Text(if (file.hidden == 0) "Nothing in it looks secret" else hidden, color = if (file.hidden == 0) colors.muted else colors.of(Tone.Warning), style = InspectraTheme.small)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(ToolIcons.File, contentDescription = null, Modifier.size(20.dp))
+        Column {
+            Text(file.name, style = InspectraTheme.strong)
+            val note = file.collection.note
+            Text(note.ifEmpty { "Nothing is taken over before you say so" }, color = colors.muted, style = InspectraTheme.small)
+        }
     }
+    val isClean = file.hidden == 0
+    val hidden = if (file.hidden == 1) "1 value looked secret and is hidden now." else "${file.hidden} values looked secret and are hidden now."
+    Text(
+        if (isClean) "Nothing in it looks secret." else hidden,
+        Modifier.fillMaxWidth().background(colors.tintOf(if (isClean) Tone.Good else Tone.Warning), RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+        style = InspectraTheme.note,
+    )
 }
 
-@Composable
-private fun Conflicts(form: ImportForm, count: Int) = Column {
-    GroupTitle("$count ${if (count == 1) "is" else "are"} here already, with a different answer")
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Conflict.entries.forEach { ChoiceChip(it.title, it == form.conflict, { form.conflict = it }) }
-    }
-}
-
+/** @param answer stands at the end when there is no [match] to tell. */
 @Composable
 private fun EntryRow(
-    title: String,
-    answer: String,
-    tone: Tone,
+    title: AnnotatedString,
+    note: String?,
     match: Match?,
-) = Column {
+    answer: String = "",
+    tone: Tone = Tone.Neutral,
+) = Column(Modifier.padding(horizontal = 16.dp)) {
     val colors = InspectraTheme.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().heightIn(min = if (note == null) 41.dp else 53.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(answer, color = colors.of(tone), style = InspectraTheme.small)
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = InspectraTheme.note)
+            note?.let { Text(it, color = colors.muted, style = InspectraTheme.small) }
         }
-        when (match) {
-            Match.New -> Text("New", color = colors.of(Tone.Good), style = InspectraTheme.label)
-            Match.Same -> Text("Here already", color = colors.muted, style = InspectraTheme.label)
-            Match.Different -> Text("Different", color = colors.of(Tone.Warning), style = InspectraTheme.label)
-            null -> Unit
+        val (end, color) = when (match) {
+            Match.New -> "New" to colors.of(Tone.Good)
+            Match.Same -> "Already here" to colors.muted
+            Match.Different -> "Differs" to colors.of(Tone.Warning)
+            null -> answer to colors.of(tone)
         }
+        Text(end, color = color, style = InspectraTheme.small.copy(fontWeight = FontWeight.Bold))
     }
     HorizontalDivider(color = colors.line)
 }

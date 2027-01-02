@@ -105,6 +105,9 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
         return mock.answer.withHonestHeaders()
     }
 
+    /** The mock that most likely answered [call]. Null when it is gone. */
+    internal fun mockOf(call: NetworkCall): Mock? = mocks.value.orEmpty().firstOrNull { it.matches(call.method, call.url, call.requestBody.text?.encodeToByteArray()) }
+
     /** Adds [mock], or replaces the one with its id. */
     internal fun save(mock: Mock) = change { mocks ->
         if (mocks.any { it.id == mock.id }) mocks.map { if (it.id == mock.id) mock else it } else listOf(mock) + mocks
@@ -184,6 +187,12 @@ public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) :
 
     @Composable
     override fun Content(): Unit = MockingScreen(this, form, workspace, onForm = { form = it })
+
+    /** Nobody should wonder in another tool where these answers come from. */
+    @Composable
+    override fun Banner() {
+        workspace?.let { PlayBackNote(it) }
+    }
 
     private companion object {
         const val NAME = "mocks"

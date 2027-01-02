@@ -151,10 +151,11 @@ class MockingUiTest {
         waitFor("/users")
         onNodeWithText("/users", substring = true).performTouchInput { longClick() }
         onNodeWithText("Duplicate").performClick()
+        waitForIdle()
         assertEquals(listOf("/users" to true, "/users" to false, "/orders" to true), mocks.map { it.url to it.isOn })
 
         onNodeWithText("/orders", substring = true).performTouchInput { longClick() }
-        onNodeWithText("Delete").performClick()
+        onNodeWithText("Delete mock").performClick()
         assertEquals(2, mocks.size)
         onNodeWithText("Undo").performClick()
         assertEquals("/orders", mocks.last().url)
@@ -183,7 +184,7 @@ class MockingUiTest {
         onNode(field("Body")).performTextReplacement("{\"name\": oops}")
         waitFor("Mistake in line 1")
         tap("Fields")
-        scrollTo(hasText("Change it in JSON"))
+        scrollTo(hasText("Fix it in JSON"))
         onNodeWithText("Save").performClick()
         assertEquals("{\"name\": oops}", mocks.single().answer.body, "the app may have to handle just that")
     }
@@ -193,7 +194,7 @@ class MockingUiTest {
         start()
         openCall()
         show { network.Content() }
-        onNodeWithText("/users?page=1").performClick()
+        onNodeWithText("/users").performClick()
         onNodeWithText("Mock").performClick()
         onNodeWithText("As recorded").assertIsSelected()
         waitFor("Fits 1 of the recorded calls")
@@ -213,7 +214,7 @@ class MockingUiTest {
         show { mocking.Content() }
         waitFor("New mock")
         onNodeWithText("New mock").performClick()
-        onNodeWithText("/users?page=1").performClick()
+        onNodeWithText("/users").performClick()
         onNode(field("Address") and hasText("/users")).assertExists()
     }
 
@@ -221,7 +222,7 @@ class MockingUiTest {
     fun does_not_offer_what_would_do_nothing() = runComposeUiTest {
         openCall()
         show { network.Content() }
-        onNodeWithText("/users?page=1").performClick()
+        onNodeWithText("/users").performClick()
         onNodeWithText("Share").assertIsDisplayed()
         onNodeWithText("Mock").assertDoesNotExist()
         assertNull(mocking.mocks.value)
@@ -240,7 +241,7 @@ class MockingUiTest {
         start()
         openCall()
         show { network.Content() }
-        onNodeWithText("/users?page=1").performTouchInput { longClick() }
+        onNodeWithText("/users").performTouchInput { longClick() }
         onNodeWithText("Mock").performClick()
         waitFor("1 mock on")
         assertEquals("/users", mocks.single().url)

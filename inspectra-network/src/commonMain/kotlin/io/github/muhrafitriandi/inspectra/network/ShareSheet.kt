@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -20,23 +22,32 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.muhrafitriandi.inspectra.core.LocalToolHost
 import io.github.muhrafitriandi.inspectra.core.SharedContent
 import io.github.muhrafitriandi.inspectra.core.SharedFile
+import io.github.muhrafitriandi.inspectra.core.Tone
+import io.github.muhrafitriandi.inspectra.core.ui.CHIP_IN_SHEET
 import io.github.muhrafitriandi.inspectra.core.ui.ChoiceChip
+import io.github.muhrafitriandi.inspectra.core.ui.CodeBox
 import io.github.muhrafitriandi.inspectra.core.ui.FoldTitle
-import io.github.muhrafitriandi.inspectra.core.ui.GroupTitle
 import io.github.muhrafitriandi.inspectra.core.ui.IconAction
 import io.github.muhrafitriandi.inspectra.core.ui.InputField
 import io.github.muhrafitriandi.inspectra.core.ui.InspectraTheme
+import io.github.muhrafitriandi.inspectra.core.ui.Labelled
+import io.github.muhrafitriandi.inspectra.core.ui.MainAction
+import io.github.muhrafitriandi.inspectra.core.ui.SafeNote
+import io.github.muhrafitriandi.inspectra.core.ui.Segments
 import io.github.muhrafitriandi.inspectra.core.ui.Sheet
 import io.github.muhrafitriandi.inspectra.core.ui.TextAction
 import io.github.muhrafitriandi.inspectra.core.ui.TickChip
-import io.github.muhrafitriandi.inspectra.core.ui.ToolButton
 import io.github.muhrafitriandi.inspectra.core.ui.ToolIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -108,31 +119,35 @@ internal fun ShareSheet(
     Sheet(
         if (form.calls.size == 1) "Share this call" else "Share ${form.calls.size} calls",
         onDismiss,
+        hasClose = true,
+        gap = 10.dp,
         footer = {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (canBeMessage) {
-                    ChoiceChip("File", !form.asMessage, { form.asMessage = false })
-                    ChoiceChip("Message", form.asMessage, { form.asMessage = true })
-                }
-                if (output?.fitsInAMessage == true) IconAction(ToolIcons.Copy, "Copy", { output?.let { copy(form.chosen.title, it.file.text) } })
-                ToolButton("Share", {
-                    output?.let { host.share(if (canBeMessage && form.asMessage) SharedContent(text = it.file.text) else SharedContent(listOf(it.file))) }
-                    onDismiss()
-                }, Modifier.weight(1f), ToolIcons.Share, isMain = true, isOn = output != null)
-            }
+            if (canBeMessage) Segments(listOf("File", "Message"), if (form.asMessage) 1 else 0, { form.asMessage = it == 1 }, isCompact = true)
+            if (output?.fitsInAMessage == true) IconAction(ToolIcons.Copy, "Copy", { output?.let { copy(form.chosen.title, it.file.text) } })
+            MainAction("Share", {
+                output?.let { host.share(if (canBeMessage && form.asMessage) SharedContent(text = it.file.text) else SharedContent(listOf(it.file))) }
+                onDismiss()
+            }, ToolIcons.Share, isOn = output != null)
         },
     ) {
         ShareFormat.entries.groupBy { it.purpose }.forEach { (purpose, formats) ->
-            GroupTitle(purpose)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                formats.forEach { ChoiceChip(it.title, it == form.chosen, { form.choose(it) }) }
+            Labelled(purpose, gap = 6.dp) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    formats.forEach { ChoiceChip(it.title, it == form.chosen, { form.choose(it) }, minHeight = CHIP_IN_SHEET) }
+                }
             }
         }
-        Text("${form.chosen.note}. As .${form.chosen.extension}", Modifier.padding(top = 8.dp), InspectraTheme.colors.muted, style = InspectraTheme.small)
+        Text(
+            buildAnnotatedString {
+                append("${form.chosen.note}. ")
+                withStyle(SpanStyle(InspectraTheme.colors.muted)) { append(".${form.chosen.extension}") }
+            },
+            style = InspectraTheme.note,
+        )
         if (form.chosen.hasParts) Parts(form)
         output?.let {
             if (it.personal.isNotEmpty()) Personal(form.hidden, { kinds -> form.hidden = kinds }, it.personal)
-            Preview(it.file.text)
+            CodeBox(inPreview(it.file.text), maxHeight = 130.dp)
         }
     }
 }
@@ -145,8 +160,14 @@ private fun Parts(form: ShareForm) {
         1 -> form.parts.single().title.lowercase()
         else -> "${form.parts.size} of ${CallPart.entries.size} parts"
     }
-    FoldTitle("What goes in: $title", isOpen, { isOpen = !isOpen })
-    if (!isOpen) return
+    Column {
+        FoldTitle("What goes in: $title", isOpen, { isOpen = !isOpen }, minHeight = 36.dp)
+        if (isOpen) PartChips(form)
+    }
+}
+
+@Composable
+private fun PartChips(form: ShareForm) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CallPart.entries.forEach { part ->
             val isOn = part in form.parts
@@ -169,32 +190,33 @@ internal fun Personal(
     found: Map<PersonalKind, Set<String>>,
 ) {
     val colors = InspectraTheme.colors
-    Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colors.surface).padding(start = 12.dp, top = 10.dp, end = 4.dp, bottom = 4.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().background(colors.tintOf(Tone.Warning, .1f), RoundedCornerShape(12.dp)).padding(start = 12.dp, top = 10.dp, end = 12.dp, bottom = 4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(ToolIcons.Lock, contentDescription = null, Modifier.size(16.dp))
-            Text("Looks personal. Hidden unless you show it", style = InspectraTheme.label)
+            Text("Looks personal. Hidden unless you show it", style = InspectraTheme.label.copy(fontWeight = FontWeight.Bold))
         }
         found.forEach { (kind, values) ->
             val isHidden = kind in hidden
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(kind.title)
-                    val more = if (values.size > 1) " and ${values.size - 1} more" else ""
-                    Text("${values.first().take(40)}$more", color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, style = InspectraTheme.small)
-                }
-                TextAction(if (isHidden) "Show" else "Hide", { onHidden(if (isHidden) hidden - kind else hidden + kind) })
+            Row(Modifier.heightIn(min = 42.dp), verticalAlignment = Alignment.CenterVertically) {
+                val more = if (values.size > 1) " and ${values.size - 1} more" else ""
+                Text(
+                    buildAnnotatedString {
+                        append(kind.title)
+                        withStyle(SpanStyle(colors.muted, InspectraTheme.small.fontSize)) { append("  ${values.first().take(40)}$more") }
+                    },
+                    Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = InspectraTheme.note,
+                )
+                TextAction(if (isHidden) "Show" else "Hide", { onHidden(if (isHidden) hidden - kind else hidden + kind) }, Modifier.widthIn(min = 48.dp))
             }
         }
     }
 }
 
 /** The start is enough to see what it is. A text of megabytes would freeze the screen. */
-@Composable
-internal fun Preview(text: String) = Text(
-    if (text.length <= PREVIEW) text else "${text.take(PREVIEW)}…",
-    Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(InspectraTheme.colors.surface).padding(12.dp),
-    style = InspectraTheme.code,
-)
+internal fun inPreview(text: String): String = if (text.length <= PREVIEW) text else "${text.take(PREVIEW)}…"
 
 private const val PREVIEW = 1_500
 
@@ -210,37 +232,35 @@ internal fun ReportSheet(
     val earlier = form.earlier.take(form.steps)
     val text = remember(earlier, form.expected) { reportText(form.call, earlier, form.expected, host.about) }
     val name = "report ${form.call.label}"
-    Sheet("Report a problem", onDismiss, footer = {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconAction(ToolIcons.Copy, "Copy the text", { copy("Report", text) })
-            ToolButton("Share", {
-                scope.launch {
-                    val collection = withContext(Dispatchers.Default) {
-                        val data = PersonalData()
-                        CollectionFile.write(name, (listOf(form.call) + earlier).map { data.hide(masking.again(it), PersonalKind.entries.toSet()) })
-                    }
-                    host.share(SharedContent(listOf(SharedFile("${name.slug()}.md", text), SharedFile("${name.slug()}.${CollectionFile.EXTENSION}", collection))))
-                    onDismiss()
+    Sheet("Report a problem", onDismiss, hasClose = true, footer = {
+        IconAction(ToolIcons.Copy, "Copy the text", { copy("Report", text) })
+        MainAction("Share", {
+            scope.launch {
+                val collection = withContext(Dispatchers.Default) {
+                    val data = PersonalData()
+                    CollectionFile.write(name, (listOf(form.call) + earlier).map { data.hide(masking.again(it), PersonalKind.entries.toSet()) })
                 }
-            }, Modifier.weight(1f), ToolIcons.Share, isMain = true)
-        }
+                host.share(SharedContent(listOf(SharedFile("${name.slug()}.md", text), SharedFile("${name.slug()}.${CollectionFile.EXTENSION}", collection))))
+                onDismiss()
+            }
+        }, ToolIcons.Share)
     }) {
-        GroupTitle("What did you expect?")
-        InputField(
-            form.expected,
-            { form.expected = it },
-            "What did you expect?",
-            Modifier.fillMaxWidth(),
-            placeholder = "The order is accepted",
-            singleLine = false,
-            type = KeyboardType.Text,
-        )
-        GroupTitle("Calls before it")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0 to "None", 3 to "3", 8 to "8").forEach { (count, title) -> ChoiceChip(title, form.steps == count, { form.steps = count }) }
+        Labelled("What did you expect?") {
+            InputField(
+                form.expected,
+                { form.expected = it },
+                "What did you expect?",
+                Modifier.fillMaxWidth(),
+                placeholder = "The order is accepted",
+                singleLine = false,
+                type = KeyboardType.Text,
+            )
         }
-        Preview(text)
-        val calls = counted(earlier.size + 1, "call")
-        Text("A collection with $calls goes along. What looks personal is hidden in both.", Modifier.padding(top = 8.dp), InspectraTheme.colors.muted, style = InspectraTheme.small)
+        Labelled("Calls before it") {
+            val counts = listOf(0, 3, 8)
+            Segments(counts.map { if (it == 0) "None" else "$it" }, counts.indexOf(form.steps), { form.steps = counts[it] })
+        }
+        CodeBox(inPreview(text))
+        SafeNote("A collection with ${counted(earlier.size + 1, "call")} goes along, so others can play it back. What looks personal is hidden in both.", ToolIcons.File)
     }
 }

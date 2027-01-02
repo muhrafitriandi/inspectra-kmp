@@ -89,7 +89,7 @@ final class FloatingButtonTests: XCTestCase {
         let screen = app.frame
         shoot("ios-landscape")
         XCTAssertGreaterThan(screen.width, screen.height, "rotated")
-        XCTAssertEqual(bubble.frame.width, 64, accuracy: 1, "size kept: \(bubble.frame)")
+        XCTAssertEqual(bubble.frame.width, 66, accuracy: 1, "size kept: \(bubble.frame)")
         XCTAssertTrue(screen.contains(bubble.frame), "\(bubble.frame) in \(screen)")
         XCTAssertGreaterThan(bubble.frame.maxX, screen.width * 0.85, "at the edge: \(bubble.frame) in \(screen)")
         app.buttons["Tap screen"].tap()

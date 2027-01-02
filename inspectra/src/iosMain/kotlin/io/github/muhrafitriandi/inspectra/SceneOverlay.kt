@@ -15,6 +15,8 @@ import platform.UIKit.UIGestureRecognizerStateBegan
 import platform.UIKit.UIGestureRecognizerStateCancelled
 import platform.UIKit.UIGestureRecognizerStateEnded
 import platform.UIKit.UIPanGestureRecognizer
+import platform.UIKit.UIView
+import platform.UIKit.UIViewAnimationOptionCurveEaseOut
 import platform.UIKit.UIWindow
 import platform.UIKit.UIWindowLevelAlert
 import platform.UIKit.UIWindowScene
@@ -122,7 +124,8 @@ internal class SceneOverlay(
         } else {
             store.position = ButtonPosition.nearest(x.toFloat(), y.toFloat(), SIZE, area)
         }
-        place()
+        // To its side, or hidden at once.
+        if (hides) place() else UIView.animateWithDuration(ButtonLook.SETTLE_MILLIS / 1000.0, 0.0, UIViewAnimationOptionCurveEaseOut, ::place, null)
     }
 
     private fun showTarget(isShown: Boolean) {
@@ -132,7 +135,8 @@ internal class SceneOverlay(
         } else {
             HideTargetWindow(scene).apply {
                 windowLevel = UIWindowLevelAlert + 1
-                place(area())
+                val (width, height) = scene.coordinateSpace.bounds.useContents { size.width to size.height }
+                place(area(), width, height)
                 setHidden(false)
             }
         }
@@ -143,9 +147,9 @@ internal class SceneOverlay(
         // The button's own window is too small to touch the edges, so it has no safe area.
         val window = scene.windows.filterIsInstance<UIWindow>().firstOrNull { it != button && it != panel && it != target }
         val bottom = minOf(height, keyboardTop() ?: height)
-        if (window == null) return ButtonArea(0f, 0f, width.toFloat(), bottom.toFloat())
+        if (window == null) return ButtonArea(ButtonLook.GAP, 0f, width.toFloat() - ButtonLook.GAP, bottom.toFloat())
         return window.safeAreaInsets.useContents {
-            ButtonArea(left.toFloat(), top.toFloat(), (width - right).toFloat(), minOf(height - this.bottom, bottom).toFloat())
+            ButtonArea(left.toFloat() + ButtonLook.GAP, top.toFloat(), (width - right).toFloat() - ButtonLook.GAP, minOf(height - this.bottom, bottom).toFloat())
         }
     }
 
