@@ -23,7 +23,10 @@ kotlin {
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
         }
-        commonTest.dependencies { implementation(kotlin("test")) }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.coroutines.test)
+        }
         androidMain.dependencies { implementation(libs.activity.compose) }
         // Needs a screen, so not the host: the Android device tests and the iOS simulator run these.
         val uiTest = "src/uiTest/kotlin"

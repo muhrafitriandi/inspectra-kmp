@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.github.muhrafitriandi.inspectra.core.InspectraTool
 import io.github.muhrafitriandi.inspectra.core.ToolRisk
+import kotlinx.coroutines.flow.MutableStateFlow
 import android.widget.Button as ViewButton
 
 class ComposeActivity : ComponentActivity() {
@@ -64,6 +65,7 @@ internal object TestTool : InspectraTool {
     override val id = "test"
     override val title = "Test tool"
     override val risk = ToolRisk.Observe
+    override val buttonNote = MutableStateFlow<String?>(null)
 
     @Composable
     override fun Content() = Text("Tool content")

@@ -14,7 +14,7 @@ dependencyResolutionManagement {
 }
 rootProject.name = "inspectra"
 
-include(":inspectra-core", ":inspectra", ":inspectra-network", ":inspectra-network-ktor")
+include(":inspectra-core", ":inspectra", ":inspectra-network", ":inspectra-network-ktor", ":inspectra-network-okhttp")
 
 // Test only: the app that the iOS UI tests need to run against.
 include(":ios-tests")

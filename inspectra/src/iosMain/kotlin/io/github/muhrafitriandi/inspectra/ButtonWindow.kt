@@ -40,20 +40,26 @@ internal class ButtonController(
     private val onDrag: (UIPanGestureRecognizer) -> Unit,
     private val onResize: () -> Unit,
 ) : UIViewController(nibName = null, bundle = null) {
+    private val button = UIButton.buttonWithType(UIButtonTypeCustom)
+
+    fun show(note: String?) {
+        button.setTitle(environment.buttonText(note), UIControlStateNormal)
+        button.accessibilityLabel = environment.buttonDescription(note)
+    }
+
     override fun viewDidLoad() {
         super.viewDidLoad()
-        val button = UIButton.buttonWithType(UIButtonTypeCustom)
         button.setFrame(CGRectMake(0.0, 0.0, BUTTON_SIZE, BUTTON_SIZE))
         // An image, not a corner radius: with a corner radius, accessibility can't press the button (docs/adr/0003-ios-button.md).
         button.setBackgroundImage(circle(environment.color.copy(alpha = 1f).toUIColor()), UIControlStateNormal)
-        button.setTitle(environment.name, UIControlStateNormal)
         button.setTitleColor(environment.textColor.toUIColor(), UIControlStateNormal)
         button.titleLabel?.apply {
             textAlignment = NSTextAlignmentCenter
+            numberOfLines = 2
             adjustsFontSizeToFitWidth = true
             minimumScaleFactor = 0.5
         }
-        button.accessibilityLabel = "Inspectra ${environment.name}"
+        show(note = null)
         button.addTarget(this, NSSelectorFromString("tapped"), UIControlEventTouchUpInside)
         button.addGestureRecognizer(UIPanGestureRecognizer(this, NSSelectorFromString("panned:")))
         view.addSubview(button)

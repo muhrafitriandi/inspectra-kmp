@@ -21,6 +21,7 @@ kotlin {
             // Part of the tool contract: a tool draws itself, and an environment has a colour.
             api(libs.compose.runtime)
             api(libs.compose.ui)
+            api(libs.coroutines.core)
             implementation(libs.serialization.json)
         }
         commonTest.dependencies {

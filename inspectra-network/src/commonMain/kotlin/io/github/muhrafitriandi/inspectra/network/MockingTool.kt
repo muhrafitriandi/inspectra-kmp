@@ -1,0 +1,132 @@
+package io.github.muhrafitriandi.inspectra.network
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import io.github.muhrafitriandi.inspectra.core.InspectraTool
+import io.github.muhrafitriandi.inspectra.core.InternalInspectraApi
+import io.github.muhrafitriandi.inspectra.core.ToolBackHandler
+import io.github.muhrafitriandi.inspectra.core.ToolRisk
+import io.github.muhrafitriandi.inspectra.core.ToolStorage
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+
+/**
+ * Answers chosen network calls instead of the server: with a response, a failure, or either of them late. Pass it to the
+ * [NetworkTool] too, which has the connection to the app's client.
+ *
+ * Mocks are kept between runs. They only work after `Inspectra.start`, and in production only if the app allows this tool there.
+ */
+public class MockingTool internal constructor(dispatcher: CoroutineDispatcher) : InspectraTool {
+    public constructor() : this(Dispatchers.Default.limitedParallelism(1))
+
+    override val id: String get() = "mocking"
+    override val title: String get() = "Mocking"
+    override val risk: ToolRisk get() = ToolRisk.Simulate
+
+    private val worker = CoroutineScope(SupervisorJob() + dispatcher + CoroutineExceptionHandler { _, _ -> })
+    private val storage = MutableStateFlow<ToolStorage?>(null)
+    private val saved = MutableStateFlow<List<Mock>?>(null)
+    private val note = MutableStateFlow<String?>(null)
+    override val buttonNote: StateFlow<String?> get() = note
+
+    /** The newest first, which is also the order in which they are tried. Null until they are read from the device. */
+    internal val mocks: StateFlow<List<Mock>?> get() = saved
+
+    /** False when the environment turned the tool off, or the app didn't add it to the tools. */
+    internal val isStarted: Boolean get() = storage.value != null
+
+    override fun start(storage: ToolStorage) {
+        this.storage.value = storage
+        worker.launch {
+            // Without readable mocks the app still has to work, so it starts with none.
+            val read = runCatching { storage.read()?.let { Format.decodeFromString<List<Mock>>(it) } }.getOrNull()
+            saved.compareAndSet(null, read.orEmpty())
+            updateNote()
+        }
+    }
+
+    /** The answer of the first mock that is on and fits. Null when the call should go to the server. */
+    @InternalInspectraApi
+    public suspend fun answerTo(
+        method: String,
+        url: String,
+        body: ByteArray?,
+    ): MockAnswer? {
+        if (!isStarted) return null
+        // The app's first calls can come before the mocks are read.
+        return saved.filterNotNull().first().firstOrNull { it.isOn && it.matches(method, url, body) }?.answer?.withHonestHeaders()
+    }
+
+    /** Adds [mock], or replaces the one with its id. */
+    internal fun save(mock: Mock) = change { mocks ->
+        if (mocks.any { it.id == mock.id }) mocks.map { if (it.id == mock.id) mock else it } else listOf(mock) + mocks
+    }
+
+    internal fun delete(id: Long) = change { mocks -> mocks.filterNot { it.id == id } }
+
+    internal fun newId(): Long = (saved.value.orEmpty().maxOfOrNull { it.id } ?: 0) + 1
+
+    /** Switches every mock off, so that the app talks to its server again. The mocks themselves stay. */
+    override fun clear(): Unit = change { mocks -> mocks.map { it.copy(isOn = false) } }
+
+    private fun change(action: (List<Mock>) -> List<Mock>) {
+        // Not before they are read: that would replace the ones on the device.
+        saved.update { it?.let(action) ?: return }
+        updateNote()
+        worker.launch { storage.value?.write(Format.encodeToString(saved.value.orEmpty())) }
+    }
+
+    private fun updateNote() {
+        note.value = if (saved.value.orEmpty().any { it.isOn }) "MOCK" else null
+    }
+
+    private var form by mutableStateOf<MockForm?>(null)
+
+    @Composable
+    override fun Content() {
+        val mocks by saved.collectAsState()
+        val open = form
+        if (open != null) {
+            ToolBackHandler { form = null }
+            MockEditor(
+                open,
+                onSave = {
+                    save(it)
+                    form = null
+                },
+                onDelete = {
+                    delete(open.id)
+                    form = null
+                },
+            )
+        } else {
+            // Empty for the moment that reading takes.
+            mocks?.let { current ->
+                MockList(
+                    current,
+                    onNew = { form = MockForm(Mock(newId(), url = ""), isNew = true) },
+                    onOpen = { form = MockForm(it) },
+                    onSwitch = { save(it.copy(isOn = !it.isOn)) },
+                )
+            }
+        }
+    }
+
+    private companion object {
+        /** An older version may meet what a newer one saved. */
+        val Format = Json { ignoreUnknownKeys = true }
+    }
+}

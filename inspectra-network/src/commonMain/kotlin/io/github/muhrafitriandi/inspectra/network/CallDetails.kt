@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun CallDetails(call: NetworkCall) {
+internal fun CallDetails(call: NetworkCall, onMock: (() -> Unit)?) {
     var showRequest by rememberSaveable { mutableStateOf(false) }
     val headers = if (showRequest) call.requestHeaders else call.responseHeaders
     val body = if (showRequest) call.requestBody else call.responseBody
@@ -50,6 +50,7 @@ internal fun CallDetails(call: NetworkCall) {
         }
         item {
             FlowRow(Modifier.padding(horizontal = 4.dp)) {
+                if (onMock != null && call.outcome != Outcome.InProgress) TextButton(onMock) { Text("Mock this call") }
                 CopyButton("Copy as cURL", call.toCurl())
                 body?.text?.let { CopyButton("Copy body", it) }
             }

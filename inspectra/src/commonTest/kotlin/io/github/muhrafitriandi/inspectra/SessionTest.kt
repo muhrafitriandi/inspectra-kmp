@@ -5,6 +5,10 @@ import androidx.compose.ui.graphics.Color
 import io.github.muhrafitriandi.inspectra.core.InspectraEnvironment
 import io.github.muhrafitriandi.inspectra.core.InspectraTool
 import io.github.muhrafitriandi.inspectra.core.ToolRisk
+import io.github.muhrafitriandi.inspectra.core.ToolStorage
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -15,11 +19,18 @@ class SessionTest {
         override val risk: ToolRisk,
     ) : InspectraTool {
         override val title = id
+        override val buttonNote = MutableStateFlow<String?>(null)
 
         @Composable
         override fun Content() = Unit
 
         override fun clear() = Unit
+    }
+
+    private object NoStorage : ToolStorage {
+        override fun read() = null
+
+        override fun write(text: String) = Unit
     }
 
     private val look = FakeTool("look", ToolRisk.Observe)
@@ -43,6 +54,28 @@ class SessionTest {
 
     @Test
     fun an_app_allows_one_tool_in_production_and_no_other() = assertEquals(listOf<InspectraTool>(look, mock), session(production = true, allow = setOf(mock)).available())
+
+    @Test
+    fun only_tools_that_may_run_are_started() {
+        fun started(session: Session) = mutableListOf<String>().also { ids ->
+            session.startTools { id ->
+                ids += id
+                NoStorage
+            }
+        }
+        assertEquals(listOf("look", "mock", "edit"), started(session(production = false)))
+        assertEquals(listOf("look", "mock"), started(session(production = true, allow = setOf(mock))))
+    }
+
+    @Test
+    fun the_button_shows_the_note_of_a_tool_that_may_run() = runTest {
+        mock.buttonNote.value = "MOCK"
+        assertEquals("MOCK", session(production = false).buttonNote.first())
+        assertEquals(null, session(production = true).buttonNote.first())
+        mock.buttonNote.value = null
+        assertEquals(null, session(production = false).buttonNote.first())
+        assertEquals(null, session(production = false, tools = emptyList()).buttonNote.first())
+    }
 
     @Test
     fun mistakes_in_the_setup_are_loud() {

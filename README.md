@@ -2,7 +2,7 @@
 
 A library that adds an in-app toolbox for developers and testers of Kotlin Multiplatform apps (Android and iOS) to an app: a floating button opens a panel with tools. It is made for internal builds, and comes with a check that your store build doesn't contain it.
 
-**Status:** the first tool, a network inspector for Ktor, works. Nothing is published yet. Next is API mocking.
+**Status:** two tools work: a network inspector and API mocking, for Ktor and OkHttp. Nothing is published yet.
 
 - [Add it to an app](docs/SETUP.md)
 - [Plan](docs/PLAN.md): feasibility, architecture, roadmap
@@ -12,8 +12,9 @@ A library that adds an in-app toolbox for developers and testers of Kotlin Multi
 | --- | --- |
 | `inspectra-core` | What a tool needs: the contract, the environment, redaction |
 | `inspectra` | The floating button and the panel |
-| `inspectra-network` | The network inspector: what it keeps, and its screens |
-| `inspectra-network-ktor` | Feeds it from a Ktor client |
+| `inspectra-network` | The network inspector and API mocking, with their screens |
+| `inspectra-network-ktor` | Connects them to a Ktor client |
+| `inspectra-network-okhttp` | Connects them to an OkHttp client, Android only |
 | `ios-tests` | The bare app that the iOS UI tests need to run against. Never published |
 | `scripts/store-check.py` | Fails when a build contains Inspectra |
 

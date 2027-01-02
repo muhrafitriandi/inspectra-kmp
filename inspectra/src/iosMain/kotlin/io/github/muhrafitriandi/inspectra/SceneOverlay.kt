@@ -6,6 +6,9 @@ import androidx.compose.ui.window.ComposeUIViewController
 import kotlinx.cinterop.CValue
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import platform.CoreGraphics.CGRect
 import platform.CoreGraphics.CGRectMake
 import platform.UIKit.UIGestureRecognizerStateBegan
@@ -25,10 +28,12 @@ internal class SceneOverlay(
     private val session: Session,
     private val store: ButtonPositionStore,
 ) {
+    private val controller = ButtonController(session.environment, onTap = ::open, onDrag = ::drag, onResize = ::place)
     private val button = ButtonWindow(scene).apply {
         windowLevel = UIWindowLevelAlert + 1
-        rootViewController = ButtonController(session.environment, onTap = ::open, onDrag = ::drag, onResize = ::place)
+        rootViewController = controller
     }
+    private val notes = MainScope().apply { launch { session.buttonNote.collect(controller::show) } }
     private var panel: UIWindow? = null
 
     /** The app's window, which had the keyboard focus before the panel opened. */
@@ -72,6 +77,7 @@ internal class SceneOverlay(
 
     /** The scene is gone. */
     fun remove() {
+        notes.cancel()
         release(panel)
         panel = null
         appWindow = null

@@ -159,6 +159,8 @@ For OkHttp, an application interceptor can answer without calling `proceed()`. I
 
 ### Mock rules
 
+**Built simpler than planned here:** [0007](adr/0007-mocking.md) says what was left out, and why.
+
 - **Match on** method, host, path pattern, query, headers, body (exact, contains, or JSON subset).
 - **Answer with** a response (status, headers, body or fixture, delay) or a failure (no connection, timeout).
 - **Order:** enabled rules only, highest priority first. Ties go to the earliest in the list. No hidden "most specific wins" scoring.
@@ -243,7 +245,7 @@ For OkHttp, an application interceptor can answer without calling `proceed()`. I
 | --- | --- | --- | --- |
 | **0. Proofs** (done) | Remove the big unknowns | Throwaway spikes: iOS button window, Android view across activities, leaving Inspectra out of an iOS release framework, engine wrapper on iOS | Each has a yes or no, recorded as a decision record |
 | **1. Foundation** (built; iPhone check open) | A button that opens an empty toolbox, safely | Repo, CI, `core`, shell, environment, redaction, store-build check | Works on both platforms; the store check fails when Inspectra is added on purpose |
-| **2. Network and mocking** (inspector built) | The first useful release | `network`, Ktor, then OkHttp; inspector first, mocking second; **0.1 snapshot** | A second real app uses it from the published artifact |
+| **2. Network and mocking** (built; snapshot open) | The first useful release | `network`, Ktor, then OkHttp; inspector first, mocking second; **0.1 snapshot** | A second real app uses it from the published artifact |
 | **Review** | Continue, narrow or stop | Compare with section 2's alternatives | You decide |
 | **3a. Cheap inspectors** | Breadth at low cost | Navigation, preferences | The tool contract needed no change for them |
 | **3b. Costly inspectors** | Depth | Database (Room, then SQLDelight), background tasks | Writes refused; iOS limits shown in the UI |

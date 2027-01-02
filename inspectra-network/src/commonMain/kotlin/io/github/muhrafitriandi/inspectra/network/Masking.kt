@@ -31,8 +31,8 @@ internal class Masking(
     ): NetworkBody {
         fun hidden(note: String) = NetworkBody(null, size, note)
         if (size == 0L) return NetworkBody(null, 0, null)
-        if (bytes == null) return hidden("Sent as a stream, so it can't be shown")
         if (size != null && size > limit) return hidden("Too large to keep")
+        if (bytes == null) return hidden("Sent as a stream, so it can't be shown")
 
         val type = headers.valueOf("content-type")?.substringBefore(';')?.trim()?.lowercase()
         val text = try {

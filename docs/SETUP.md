@@ -101,7 +101,34 @@ For apps that use Ktor 3.2 or newer.
 
 The list shows every attempt, also retries, redirects and token refreshes. Secrets are masked before a call is stored, by their names: add the names your app uses. Bodies other than JSON and forms have no names, so only their size is shown. `NetworkTool(showOtherText = true)` shows HTML, XML and plain text too.
 
-Not shown: the content of streamed uploads, server-sent events and WebSockets, and calls that don't go through a client with `inspect`, such as images loaded by another library.
+### OkHttp without Ktor
+
+For Android apps that use OkHttp 4.12 or newer, also through Retrofit. Add `io.github.muhrafitriandi.inspectra:inspectra-network-okhttp:0.1.0-SNAPSHOT` for internal builds only, and in their folder:
+
+```kotlin
+fun OkHttpClient.Builder.devTools() = inspect(network)
+```
+
+Call it last, after the app's own interceptors. It shows a call as the app sees it: redirects and an `Authenticator`'s second try are part of it. Don't use it for a Ktor client on OkHttp, or its calls show twice.
+
+### What doesn't show
+
+The content of streamed uploads, server-sent events and WebSockets, and calls that don't go through a client with `inspect`, such as images loaded by another library.
+
+## Answer calls without the server
+
+```kotlin
+private val mocking = MockingTool()
+private val network = NetworkTool(mocking = mocking)
+
+// and in Inspectra.start: tools = listOf(network, mocking)
+```
+
+Nothing else changes: the same `inspect(network)` lets mocks answer. Without `mocking` in the list of tools, they stay off.
+
+Open a call and choose "Mock this call", or write a mock in the Mocking tool. In its URL, `*` stands for any text, and a query counts only if you write one. The first mock from the top that is on and fits answers, with a response, "no connection" or a timeout, after a delay if you like.
+
+Mocks stay on after a restart. The button then says `MOCK`, and "Clear all" switches them all off. They are saved on the device as you typed them, so keep real secrets out of them.
 
 ## Check the store build
 
@@ -121,7 +148,7 @@ Inspectra.start(…, allowInProduction = setOf(mocking))
 
 ## Write a tool
 
-Implement `InspectraTool`: an id, a title, a risk, a screen and `clear()`. Mask what you store with `Redaction`:
+Implement `InspectraTool`: an id, a title, a risk, a screen and `clear()`. A tool that changes what the app experiences also has a `buttonNote`, and does nothing before `start`. Mask what you store with `Redaction`:
 
 ```kotlin
 val redaction = Redaction.Default

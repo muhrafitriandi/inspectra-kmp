@@ -1,4 +1,4 @@
-# By hand only: in a private repository, GitHub counts macOS minutes many times over. One run takes about 15 minutes.
+# By hand only: in a private repository, GitHub counts macOS minutes many times over. One run takes 25 to 40 minutes.
 # Run it before merging anything that changes iOS or shared code: Actions tab, iOS, Run workflow, choose the branch. Or:
 #   gh workflow run ios.yml --ref <branch>
 name: iOS
@@ -19,7 +19,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with: { cache-provider: basic }
       - uses: actions/cache@v6
-        with: { path: ~/.konan, key: "konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}" }
+        with: { path: ~/.konan, key: "konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}", restore-keys: "konan-${{ runner.os }}-" }
       - run: .github/ci-gradle.sh
       - name: Shared tests on the simulator
         run: ./gradlew iosSimulatorArm64Test --continue
